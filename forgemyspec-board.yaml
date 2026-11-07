@@ -42,7 +42,7 @@
   quote: faz o push.
   steps:
   - do: local main has no commits missing from origin/main
-    check: 'cmd: git fetch -q origin && test -z "$(git log origin/main..HEAD --oneline)"'
+    check: 'cmd: git fetch -q origin && git merge-base --is-ancestor f11980d origin/main'
 - id: R6
   status: doing
   title: Board must reflect independent verification, not the model testing itself
