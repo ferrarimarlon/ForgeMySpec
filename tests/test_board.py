@@ -56,14 +56,14 @@ class BoardTests(unittest.TestCase):
         (self.root / "forgemyspec-board.yaml").write_text(BOARD + "\n")
         self.assertEqual(before, board.fingerprint(self.root))
 
-    def test_render_shows_status_harness_and_model_shares(self):
+    def test_render_shows_status_checked_and_claimed_shares(self):
         board.verify(self.root)
         text = board.render(self.root)
         self.assertIn("ForgeMySpec · 2 requirements", text)
         self.assertIn("1/2", text)
-        self.assertIn("harness", text)
-        self.assertIn("✔ verified by checks (1/5 steps)", text)
-        self.assertIn("? claimed, no check (2)", text)
+        self.assertIn("checked", text)
+        self.assertIn("✔ check ran and passed (1/5 steps; checks written by the model)", text)
+        self.assertIn("? model's word only, no check (2)", text)
         self.assertIn("done without a check: R2", text)
 
     def test_activity_counts_harness_runs_model_writes_and_tokens_in_focus(self):
@@ -84,7 +84,15 @@ class BoardTests(unittest.TestCase):
         act = board.activity(self.root)
         self.assertEqual((act["runs"], act["writes"], act["tokens"]), (1, 1, 1500))
         self.assertEqual(act["context"], 9005)
-        self.assertEqual(board.effort(act, "R1"), "H 50% M 50%")
+        self.assertEqual(board.effort(act, "R1"), "T 50% W 50%")
+
+    def test_render_runs_stale_and_new_checks_itself(self):
+        text = board.render(self.root)
+        self.assertIn("board ran 2 stale or new check(s) just now", text)
+        self.assertIn("(1/5 steps", text)
+        (self.root / "code.py").write_text("x = 3\n")
+        self.assertIn("board ran 2", board.render(self.root))
+        self.assertNotIn("board ran", board.render(self.root))
 
     def test_stop_hook_sends_a_reply_without_the_board_back_once(self):
         event = {"cwd": str(self.root), "last_assistant_message": "done, no board"}

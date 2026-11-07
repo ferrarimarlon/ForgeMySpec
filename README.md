@@ -48,21 +48,21 @@ doing     ███████░░░░░░░░░░░░░ 1
 open      ░░░░░░░░░░░░░░░░░░░░ 0
 blocked   ░░░░░░░░░░░░░░░░░░░░ 0
 
-harness   ████████████████░░░░ 80%  ✔ verified by checks (8/10 steps)
-model     ██░░░░░░░░░░░░░░░░░░ 10%  ? claimed, no check (1)
+checked   ████████████████░░░░ 80%  ✔ check ran and passed (8/10 steps; checks written by the model)
+claimed   ██░░░░░░░░░░░░░░░░░░ 10%  ? model's word only, no check (1)
           · 1 to do
-activity  14 harness runs · 6 model writes · 41k output tokens
+activity  14 test runs · 6 model writes · 41k output tokens (this session)
 memory    context 88k tokens
 ```
 
 | Line | Meaning |
 |---|---|
-| `harness` | Steps **verified**: a `test:` or `cmd:` check ran and passed, and the code has not changed since (↻ stale otherwise) |
-| `model` | Steps only **claimed** (`ok: true` with no check) |
-| `activity` | Harness runs (ForgeMySpec CLI, tests) against model writes, and the model's output tokens in this session |
+| `checked` | Steps whose `test:` or `cmd:` check ran and passed on the current code (↻ stale after a change). The board itself reruns stale and new checks every time it prints, so a tick does not depend on the model remembering to run them. The checks are still written by the model: a tick means "it ran and passed", not "an independent party confirmed it" |
+| `claimed` | Steps that rest on the model's word alone (`ok: true` with no check) |
+| `activity` | Test runs (ForgeMySpec CLI, unittest, pytest) against model writes, and the model's output tokens in this session |
 | `memory` | Size of the last context window |
 
-`board R7` opens one requirement; `board start R7` marks the one in focus, so its effort (H harness / M model) and
+`board R7` opens one requirement; `board start R7` marks the one in focus, so its effort (T test runs / W model writes) and
 tokens are counted; `board verify` runs the checks. A Stop hook sends back, once, a reply without the board.
 
 ## How it works

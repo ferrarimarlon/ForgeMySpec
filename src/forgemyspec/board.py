@@ -1,8 +1,8 @@
 """The conversation board: every request the user makes is a requirement, shown as status bars in the chat.
 
 Requirements live in `forgemyspec-board.yaml` at the project root. Each step of a requirement is its contract; a
-step may name a check (`test: <unittest id>` or `cmd: <shell command>`). Only `verify` marks a step verified: it
-runs the check, and the result holds while the code is unchanged (a fingerprint of every project file except the
+step may name a check (`test: <unittest id>` or `cmd: <shell command>`). A step is verified only when its check ran and passed: the board runs
+every stale or new check itself (within a time budget) each time it prints, and `verify` runs them all; and the result holds while the code is unchanged (a fingerprint of every project file except the
 board). A step marked `ok: true` without a check is only claimed. Activity, tokens and context come from the
 current Claude Code session transcript.
 
@@ -36,22 +36,24 @@ STATUSES = ("done", "doing", "open", "blocked")
 WIDTH = 20
 COMMAND = "PYTHONPATH=src python3 -m forgemyspec.board"
 # Harness work: the ForgeMySpec CLI, its linter and the test runners it relies on.
-HARNESS = re.compile(r"\bforgemyspec\b|\bunittest\b|\bpytest\b")
+TESTS = re.compile(r"\bforgemyspec\b|\bunittest\b|\bpytest\b")
 WRITES = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 
 TITLE = "ForgeMySpec · {n} requirements"
 ROW = "{label:<9} {bar} {value}"
 ICON = {"done": "✅", "doing": "🔵", "open": "⚪", "blocked": "🔴"}
 MARK = {"verified": "✔", "stale": "↻", "failed": "✗", "claimed": "?", "todo": "·"}
-VERIFIED = "{p}%  ✔ verified by checks ({n}/{total} steps)"
-CLAIMED = "{p}%  ? claimed, no check ({n})"
+VERIFIED = "{p}%  ✔ check ran and passed ({n}/{total} steps; checks written by the model)"
+CLAIMED = "{p}%  ? model's word only, no check ({n})"
+REFRESHED = "          board ran {n} stale or new check(s) just now"
+REFRESH_SECONDS = 30
 REST_ITEM = {"stale": "↻ {n} stale", "failed": "✗ {n} failed", "todo": "· {n} to do"}
-ACTIVITY = "activity  {runs} harness runs · {writes} model writes · {tokens} output tokens"
+ACTIVITY = "activity  {runs} test runs · {writes} model writes · {tokens} output tokens (this session)"
 MEMORY = "memory    context {context} tokens"
 ACTIVE = "{icon} {id} {bar} {p:>3}%  {marks:<10} {effort}  {tokens:>4}  {title}"
-EFFORT = "H{h:>3}% M{m:>3}%"
-EFFORT_NONE = "H   –  M   – "
-EFFORT_LINE = "  effort {effort} · {tokens} output tokens  (H = harness runs, M = model writes)"
+EFFORT = "T{h:>3}% W{m:>3}%"
+EFFORT_NONE = "T   –  W   – "
+EFFORT_LINE = "  effort {effort} · {tokens} output tokens  (T = test runs, W = model writes)"
 CONTRACT = "  contract:  ✔ verified  ↻ stale  ✗ failed  ? claimed  · to do"
 FIELDS = {"quote": "you said", "done": "done", "evidence": "evidence", "waiting": "waiting", "next": "next"}
 STOP_MISSING = ("The reply has no requirements board. Run `{command}` and paste its output whole, in a code block, "
@@ -254,7 +256,7 @@ def activity(root: Path) -> Dict[str, Any]:
             if not isinstance(block, dict) or block.get("type") != "tool_use":
                 continue
             kind = None
-            if block.get("name") == "Bash" and HARNESS.search((block.get("input") or {}).get("command") or ""):
+            if block.get("name") == "Bash" and TESTS.search((block.get("input") or {}).get("command") or ""):
                 runs += 1
                 kind = "runs"
             elif block.get("name") in WRITES:
@@ -299,9 +301,32 @@ def _marks(states: List[str]) -> str:
     return " ".join(f"{MARK[s]}{states.count(s)}" for s in MARK if states.count(s))
 
 
+def refresh(root: Path, budget: float = REFRESH_SECONDS) -> int:
+    """Runs, within a time budget, every check that never ran or ran on older code, so a tick does not depend on
+    the model choosing to run `verify`. Returns how many ran."""
+    fp = fingerprint(root)
+    results = _checks(root)
+    pending = list(dict.fromkeys(s["check"] for r in load(root) for s in r.get("steps") or []
+                                 if isinstance(s, dict) and s.get("check")
+                                 and (results.get(s["check"]) or {}).get("fingerprint") != fp))
+    started, ran = time.time(), 0
+    for check in pending:
+        left = budget - (time.time() - started)
+        if left <= 0:
+            break
+        t0 = time.time()
+        passed = run_check(root, check, timeout=max(1, int(left)))
+        results[check] = {"passed": passed, "fingerprint": fp, "ran_at": _now(), "seconds": round(time.time() - t0, 1)}
+        ran += 1
+    if ran:
+        (state_dir(root) / CHECKS_FILE).write_text(json.dumps(results, indent=1), encoding="utf-8")
+    return ran
+
+
 def render(root: Path) -> str:
     reqs = load(root)
     act = activity(root)
+    refreshed = refresh(root)
     results, fp = _checks(root), fingerprint(root)
     total = len(reqs)
     counts = {s: sum(1 for r in reqs if r.get("status", "open") == s) for s in STATUSES}
@@ -315,12 +340,14 @@ def render(root: Path) -> str:
     every = [s for states in states_by_req.values() for s in states]
     steps, verified, claimed = len(every), every.count("verified"), every.count("claimed")
     pct = lambda n: round(100 * n / steps) if steps else 0  # noqa: E731
-    lines += ["", ROW.format(label="harness", bar=bar(verified, steps),
+    lines += ["", ROW.format(label="checked", bar=bar(verified, steps),
                              value=VERIFIED.format(p=pct(verified), n=verified, total=steps)),
-              ROW.format(label="model", bar=bar(claimed, steps), value=CLAIMED.format(p=pct(claimed), n=claimed))]
+              ROW.format(label="claimed", bar=bar(claimed, steps), value=CLAIMED.format(p=pct(claimed), n=claimed))]
     rest = {s: every.count(s) for s in ("stale", "failed", "todo") if every.count(s)}
     if rest:
         lines.append(" " * 10 + " · ".join(REST_ITEM[s].format(n=n) for s, n in rest.items()))
+    if refreshed:
+        lines.append(REFRESHED.format(n=refreshed))
     lines.append(ACTIVITY.format(runs=act["runs"], writes=act["writes"], tokens=_tokens(act["tokens"])))
     if act["context"]:
         lines.append(MEMORY.format(context=_tokens(act["context"])))

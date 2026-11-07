@@ -1,6 +1,6 @@
 ---
 name: forgemyspec-board
-description: Keeps the conversation as a requirements board. Every user request becomes a requirement with the user's words and checkable steps; each reply ends with the status-bar board printed by the harness, showing what is verified by checks (harness) and what is only claimed (model). Use in every ForgeMySpec session, on every request.
+description: Keeps the conversation as a requirements board. Every user request becomes a requirement with the user's words and checkable steps; each reply ends with the status-bar board printed by the harness, showing which steps have a check that ran and passed and which rest on the model's word alone. Use in every ForgeMySpec session, on every request.
 ---
 
 # ForgeMySpec board
@@ -28,8 +28,9 @@ The reply is the board, not a running chat.
    PYTHONPATH=src python3 -m forgemyspec.board start R7
    ```
 
-   Give every step a check whenever one exists, then run the checks. A step is verified (✔) only when its check
-   ran and passed, and it turns stale (↻) when the code changes afterwards:
+   Give every step a check whenever one exists. A step is checked (✔) only when its check ran and passed on the
+   current code; it turns stale (↻) when the code changes. The board reruns stale and new checks itself each time it
+   prints; `verify` runs all of them:
 
    ```bash
    PYTHONPATH=src python3 -m forgemyspec.board verify      # or: verify R7

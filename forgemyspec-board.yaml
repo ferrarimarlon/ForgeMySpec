@@ -44,18 +44,20 @@
   - do: local main has no commits missing from origin/main
     check: 'cmd: git fetch -q origin && test -z "$(git log origin/main..HEAD --oneline)"'
 - id: R6
-  status: open
+  status: doing
   title: Board must reflect independent verification, not the model testing itself
   quote: O que você está chamando de harness é você escrevendo e testando. Mas isso você já faria sem precisar disso, certo?
   steps:
   - do: label what is measured honestly (checks written and run by the model)
+    check: 'test: test_board.BoardTests.test_render_shows_status_checked_and_claimed_shares'
   - do: checks owned by the user and locked before the code, which the model cannot edit
-  - do: checks run by a hook (Stop, pre-commit), not when the model chooses
+  - do: checks run without the model choosing to (the board reruns stale and new checks on every print; the Stop hook forces the board)
+    check: 'test: test_board.BoardTests.test_render_runs_stale_and_new_checks_itself'
   - do: check strength measured (mutation), so a trivial check does not earn a tick
   - do: independent blind verifier for done requirements
-  next: user picks which of these to build
+  next: 'done now: honest labels, self-running checks; next: user-locked checks, check strength (mutation), independent verifier'
 - id: R7
-  status: doing
+  status: done
   title: CI failing after push (Python 3.9 missing on ubuntu-latest)
   quote: Verifica por que está dando erro no push.
   steps:
@@ -65,4 +67,4 @@
     check: 'cmd: grep -q "runs-on: ubuntu-24.04" .github/workflows/tests.yml && grep -q "runs-on: ubuntu-24.04" .github/workflows/spec-lint.yml'
   - do: Tests workflow green on GitHub after the next push
     check: 'cmd: gh run list --workflow Tests --branch main --limit 1 --json conclusion -q ".[0].conclusion" | grep -qx success'
-  next: push when the user says so, then check the run
+  evidence: 'Tests run 42327798574 green on ubuntu-24.04'
