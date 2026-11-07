@@ -6,6 +6,7 @@ skills:
   - forgemyspec
   - forgemyspec-implement
   - forgemyspec-amend
+  - forgemyspec-board
 ---
 
 # ForgeMySpec Default Agent

@@ -34,6 +34,37 @@ Full data: [`experiments/COMPARATIVE_REPORT.md`](experiments/COMPARATIVE_REPORT.
 
 ---
 
+
+## The board: every request, verified or only claimed
+
+Every request becomes a requirement in `forgemyspec-board.yaml`, with your own words and checkable steps. Each
+reply ends with the board, printed by the harness (`PYTHONPATH=src python3 -m forgemyspec.board`), never typed by
+the model:
+
+```
+ForgeMySpec · 3 requirements
+done      ██████████████░░░░░░ 2/3
+doing     ███████░░░░░░░░░░░░░ 1
+open      ░░░░░░░░░░░░░░░░░░░░ 0
+blocked   ░░░░░░░░░░░░░░░░░░░░ 0
+
+harness   ████████████████░░░░ 80%  ✔ verified by checks (8/10 steps)
+model     ██░░░░░░░░░░░░░░░░░░ 10%  ? claimed, no check (1)
+          · 1 to do
+activity  14 harness runs · 6 model writes · 41k output tokens
+memory    context 88k tokens
+```
+
+| Line | Meaning |
+|---|---|
+| `harness` | Steps **verified**: a `test:` or `cmd:` check ran and passed, and the code has not changed since (↻ stale otherwise) |
+| `model` | Steps only **claimed** (`ok: true` with no check) |
+| `activity` | Harness runs (ForgeMySpec CLI, tests) against model writes, and the model's output tokens in this session |
+| `memory` | Size of the last context window |
+
+`board R7` opens one requirement; `board start R7` marks the one in focus, so its effort (H harness / M model) and
+tokens are counted; `board verify` runs the checks. A Stop hook sends back, once, a reply without the board.
+
 ## How it works
 
 You write a **prompt**. ForgeMySpec runs a compile pipeline: LLM draft, normalization into a `Spec` model, **lint** against policy, then **packaging** into files the agent can re-read. The repository also ships **Claude Code skills** under `.claude/skills/`, so the same workflow can run **inside** Claude Code (with MCP context when available), not only via the terminal CLI.

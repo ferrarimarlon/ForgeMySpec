@@ -22,6 +22,14 @@ The `forgemyspec-default` agent (`plugins/forgemyspec/agents/forgemyspec-default
 | Spec needs a targeted update | Run `/forgemyspec-amend` — propose delta only, lint, then confirm |
 | Spec is stale or ambiguous | Ask user to update `spec.yaml` before proceeding |
 
+## Conversation Board
+
+The reply is the board. For each user request: add a requirement to `forgemyspec-board.yaml` (status, the user's
+words, checkable steps = its contract), run `PYTHONPATH=src python3 -m forgemyspec.board start R<n>`, work on it,
+run `verify` when steps have checks, and end the reply with the output of
+`PYTHONPATH=src python3 -m forgemyspec.board`, whole, in a code block, plus at most one line of text. Explain only
+when the user asks ("abre R<n>" → `python3 -m forgemyspec.board R<n>`). See `/forgemyspec-board`.
+
 ## Amend Workflow
 
 Use `/forgemyspec-amend` when implementation reveals something the spec got wrong — a failed assumption, a missing constraint, a scope change. The rule:
