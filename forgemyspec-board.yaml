@@ -3,8 +3,8 @@
   title: Revamp on the pre-Dafny version, with the conversation board
   quote: a gente vai pegar esse modelo e encaixar num commit da versão antes da gente fazer essa grande reestruturação… manter o que esse projeto trouxe de bom, que são as clarezas dos requerimentos e a quantidade de harness e model usadas. E o modelo do anterior que já estava funcionando.
   steps:
-  - do: main holds the f95101a version (last commit before the Dafny restructure); v0.6 stays in history (323bd0d)
-    check: 'cmd: git merge-base --is-ancestor 323bd0d HEAD && git diff --quiet f95101a HEAD -- src/forgemyspec/linting.py src/forgemyspec/generator.py'
+  - do: main holds the f95101a version (last commit before the Dafny restructure); the Dafny/v0.6 line was purged from history on 2026-12-02 (R9)
+    check: 'cmd: git rev-parse -q --verify f95101a >/dev/null && git merge-base --is-ancestor f95101a HEAD && git diff --quiet f95101a HEAD -- src/forgemyspec/linting.py src/forgemyspec/generator.py'
   - do: experiments kept, including the v0.6 report
     check: 'cmd: test -f experiments/v06/REPORT.md && test -f experiments/COMPARATIVE_REPORT.md'
   - do: board ported as a standalone module (requirements, verified vs claimed, harness vs model, tokens)
@@ -27,8 +27,8 @@
   title: Push the revamp to GitHub
   quote: Faz o push.
   steps:
-  - do: HEAD 98287c0 is on origin/main
-    check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 98287c0 origin/main'
+  - do: HEAD 12134c7 (was 98287c0) is on origin/main
+    check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 12134c7 origin/main'
 - id: R4
   status: done
   title: Could Dafny strengthen the board's harness? (answer)
@@ -42,7 +42,7 @@
   quote: faz o push.
   steps:
   - do: local main has no commits missing from origin/main
-    check: 'cmd: git fetch -q origin && git merge-base --is-ancestor f11980d origin/main'
+    check: 'cmd: git fetch -q origin && git merge-base --is-ancestor b766277 origin/main'
 - id: R6
   status: doing
   title: Board must reflect independent verification, not the model testing itself
@@ -68,3 +68,25 @@
   - do: Tests workflow green on GitHub after the next push
     check: 'cmd: gh run list --workflow Tests --branch main --limit 1 --json conclusion -q ".[0].conclusion" | grep -qx success'
   evidence: 'Tests run 42327798574 green on ubuntu-24.04'
+- id: R8
+  status: open
+  title: Board requirements must come from the spec, not a side file
+  quote: O nosso R ali está saindo do nosso harness de spec
+  steps:
+  - do: each R is a spec bundle (spec.yaml written by /forgemyspec); no code change without one
+  - do: board reads title, the user's words and steps from spec.yaml (success_criteria with their checks)
+  - do: forgemyspec-board.yaml keeps only status and focus, or goes away
+  next: confirm the design with the user
+- id: R9
+  status: open
+  title: Purge recent pushes from GitHub history
+  quote: so we need to purge the history of the last github pushes of this
+  steps:
+  - do: Dafny/v0.6 line (eff3c28..323bd0d) gone from origin/main; main = f95101a + revamp, same trees
+    check: 'cmd: git fetch -q origin && git merge-base --is-ancestor f95101a origin/main && ! git merge-base --is-ancestor eff3c28 origin/main'
+  - do: board fixed to the new commit ids
+  - do: lint and spec code unchanged after the rewrite
+    check: 'cmd: git diff --quiet f95101a HEAD -- src/forgemyspec/linting.py src/forgemyspec/models.py src/forgemyspec/generator.py'
+  - do: origin/test branch deleted
+    check: 'cmd: test -z "$(git ls-remote --heads origin test)"'
+  evidence: 'backup: local branches backup/pre-purge-20261202, backup/origin-test-20261202 and ~/forgemyspec-pre-purge-20261202.bundle'
