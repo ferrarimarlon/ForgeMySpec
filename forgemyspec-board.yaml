@@ -89,7 +89,7 @@
     check: 'cmd: git diff --quiet f95101a HEAD -- src/forgemyspec/linting.py src/forgemyspec/models.py src/forgemyspec/generator.py'
   - do: origin/test branch deleted
     check: 'cmd: test -z "$(git ls-remote --heads origin test)"'
-  evidence: 'backup: local branches backup/pre-purge-20261202, backup/origin-test-20261202 and ~/forgemyspec-pre-purge-20261202.bundle'
+  evidence: 'backup: ~/forgemyspec-pre-purge-20261202.bundle (old main 6560d91, old test 81f5f75)'
 - id: R10
   status: open
   title: Delete the leftover Dafny-generated files
