@@ -101,3 +101,14 @@
     check: 'test: tests'
   - do: pushed to origin/main
     check: 'cmd: git fetch -q origin && test -z "$(git log --oneline origin/main..main)"'
+- id: R11
+  status: open
+  title: Compact board by default
+  quote: Prefiro a versão compacta.
+  steps:
+  - do: default board is 4-5 lines and keeps the hook marker; full board stays as `board full`
+    check: 'test: test_board.BoardTests.test_compact_board_is_short_and_keeps_the_hook_marker'
+  - do: CLAUDE.md and the board skill say compact by default
+    check: 'cmd: grep -q "compact" CLAUDE.md && grep -q "compact" plugins/forgemyspec/skills/forgemyspec-board/SKILL.md'
+  - do: pushed to origin/main
+    check: 'cmd: git fetch -q origin && test -z "$(git log --oneline origin/main..main)"'

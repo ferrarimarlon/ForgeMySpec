@@ -27,8 +27,9 @@ The `forgemyspec-default` agent (`plugins/forgemyspec/agents/forgemyspec-default
 The reply is the board. For each user request: add a requirement to `forgemyspec-board.yaml` (status, the user's
 words, checkable steps = its contract), run `PYTHONPATH=src python3 -m forgemyspec.board start R<n>`, work on it,
 run `verify` when steps have checks, and end the reply with the output of
-`PYTHONPATH=src python3 -m forgemyspec.board`, whole, in a code block, plus at most one line of text. Explain only
-when the user asks ("abre R<n>" → `python3 -m forgemyspec.board R<n>`). See `/forgemyspec-board`.
+`PYTHONPATH=src python3 -m forgemyspec.board` (compact, 4-5 lines), whole, in a code block, plus at most one line of
+text. Explain only when the user asks ("abre R<n>" → `python3 -m forgemyspec.board R<n>`; "board completo" →
+`python3 -m forgemyspec.board full`). See `/forgemyspec-board`.
 
 ## Amend Workflow
 

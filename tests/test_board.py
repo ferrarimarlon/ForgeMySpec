@@ -58,7 +58,7 @@ class BoardTests(unittest.TestCase):
 
     def test_render_shows_status_checked_and_claimed_shares(self):
         board.verify(self.root)
-        text = board.render(self.root)
+        text = board.render(self.root, full=True)
         self.assertIn("ForgeMySpec · 2 requirements", text)
         self.assertIn("1/2", text)
         self.assertIn("checked", text)
@@ -86,13 +86,22 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(act["context"], 9005)
         self.assertEqual(board.effort(act, "R1"), "T 50% W 50%")
 
+    def test_compact_board_is_short_and_keeps_the_hook_marker(self):
+        board.verify(self.root)
+        compact, full = board.render(self.root), board.render(self.root, full=True)
+        self.assertIn("ForgeMySpec · 2 requirements", compact)
+        self.assertLessEqual(len(compact.splitlines()), 6)
+        self.assertLess(len(compact), len(full) / 2)
+        self.assertIn("checked 20% (1/5)", compact)
+        self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": compact}), {})
+
     def test_render_runs_stale_and_new_checks_itself(self):
-        text = board.render(self.root)
+        text = board.render(self.root, full=True)
         self.assertIn("board ran 2 stale or new check(s) just now", text)
         self.assertIn("(1/5 steps", text)
         (self.root / "code.py").write_text("x = 3\n")
-        self.assertIn("board ran 2", board.render(self.root))
-        self.assertNotIn("board ran", board.render(self.root))
+        self.assertIn("board ran 2", board.render(self.root, full=True))
+        self.assertNotIn("board ran", board.render(self.root, full=True))
 
     def test_stop_hook_sends_a_reply_without_the_board_back_once(self):
         event = {"cwd": str(self.root), "last_assistant_message": "done, no board"}

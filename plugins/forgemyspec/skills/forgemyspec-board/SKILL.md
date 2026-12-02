@@ -45,6 +45,6 @@ The reply is the board, not a running chat.
    PYTHONPATH=src python3 -m forgemyspec.board
    ```
 
-   The Stop hook sends back, once, a reply that has no board.
+   The default board is compact (4-5 lines). The Stop hook sends back, once, a reply that has no board.
 
-4. When the user asks for detail ("abre R7", "open R7"), answer with `python3 -m forgemyspec.board R7`.
+4. When the user asks for detail ("abre R7", "open R7"), answer with `python3 -m forgemyspec.board R7`; for the full board with bars ("board completo"), `python3 -m forgemyspec.board full`.

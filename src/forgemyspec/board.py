@@ -7,7 +7,8 @@ board). A step marked `ok: true` without a check is only claimed. Activity, toke
 current Claude Code session transcript.
 
 Usage (from the project root):
-  python3 -m forgemyspec.board                 the board
+  python3 -m forgemyspec.board                 the board, compact (4-5 lines)
+  python3 -m forgemyspec.board full            the full board with bars
   python3 -m forgemyspec.board R7              one requirement in full
   python3 -m forgemyspec.board start R7        mark the requirement being worked on
   python3 -m forgemyspec.board verify [R7]     run the checks
@@ -323,7 +324,38 @@ def refresh(root: Path, budget: float = REFRESH_SECONDS) -> int:
     return ran
 
 
-def render(root: Path) -> str:
+def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[str, int], refreshed: int,
+             act: Dict[str, Any], focus: Optional[Dict[str, Any]], waiting: List[Dict[str, Any]],
+             active: List[Dict[str, Any]], states_by_req: Dict[str, List[str]], progress_of: Any,
+             unverified: List[str], changed: List[str]) -> str:
+    """The default board: four lines, a fraction of the tokens of the full one. The first line keeps the
+    'ForgeMySpec · N requirements' marker the Stop hook looks for."""
+    steps = len(every)
+    pct = lambda n: round(100 * n / steps) if steps else 0  # noqa: E731
+    head = f"{TITLE.format(n=total)} · done {counts['done']}/{total}"
+    head += "".join(f" · {s} {counts[s]}" for s in ("doing", "open", "blocked") if counts[s])
+    second = f"checked {pct(every.count('verified'))}% ({every.count('verified')}/{steps}) · claimed {every.count('claimed')}"
+    second += "".join(f" · {REST_ITEM[s].format(n=n).strip(' ·')}" for s, n in rest.items())
+    if refreshed:
+        second += f" · ran {refreshed} check(s)"
+    if act["context"]:
+        second += f" · context {_tokens(act['context'])}"
+    lines = [head, second]
+    if focus:
+        lines.append(f"NOW {focus['id']} {_short(str(focus.get('title', '')), 44)}")
+    for r in waiting:
+        lines.append(f"WAITING {r['id']} {_short(str(r['waiting']), 44)}")
+    if active:
+        lines.append(" | ".join(f"{ICON[r.get('status', 'open')]}{r['id']} {progress_of(r)}% {_marks(states_by_req[r['id']])}"
+                                for r in active))
+    if unverified:
+        lines.append("done without a check: " + ", ".join(str(i) for i in unverified))
+    if changed:
+        lines.append("changed: " + ", ".join(changed))
+    return "\n".join(lines)
+
+
+def render(root: Path, full: bool = False) -> str:
     reqs = load(root)
     act = activity(root)
     refreshed = refresh(root)
@@ -379,6 +411,9 @@ def render(root: Path) -> str:
     if unverified:
         lines += ["", "done without a check: " + ", ".join(str(i) for i in unverified)]
     changed = _changed(root, reqs)
+    if not full:
+        return _compact(counts, total, every, rest, refreshed, act, focus, waiting, active, states_by_req,
+                        progress_of=lambda r: progress(r, results, fp), unverified=unverified, changed=changed)
     if changed:
         lines += ["", "changed:"] + [f"{ICON[by_id[i].get('status', 'open')]} {i} {by_id[i].get('title', '')}"
                                      for i in changed]
@@ -463,6 +498,9 @@ def main(argv: List[str]) -> int:
     if argv[:1] == ["start"] and len(argv) == 2:
         start(root, argv[1])
         print(detail(root, argv[1]))
+        return 0
+    if argv[:1] == ["full"]:
+        print(render(root, full=True))
         return 0
     print(detail(root, argv[0]) if argv else render(root))
     return 0
