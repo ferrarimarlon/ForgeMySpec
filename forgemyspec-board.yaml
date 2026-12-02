@@ -101,6 +101,7 @@
     check: 'test: tests'
   - do: pushed to origin/main
     check: 'cmd: git fetch -q origin && test -z "$(git log --oneline origin/main..main)"'
+  next: user says whether to push
 - id: R11
   status: open
   title: Compact board by default
@@ -108,6 +109,8 @@
   steps:
   - do: default board is 4-5 lines and keeps the hook marker; full board stays as `board full`
     check: 'test: test_board.BoardTests.test_compact_board_is_short_and_keeps_the_hook_marker'
+  - do: compact board keeps the focus requirement's title, the user's words and next step, so it stays in recent memory
+    check: 'test: test_board.BoardTests.test_compact_board_repeats_the_focus_requirement_with_the_users_words'
   - do: CLAUDE.md and the board skill say compact by default
     check: 'cmd: grep -q "compact" CLAUDE.md && grep -q "compact" plugins/forgemyspec/skills/forgemyspec-board/SKILL.md'
   - do: pushed to origin/main

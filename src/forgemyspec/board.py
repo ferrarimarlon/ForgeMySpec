@@ -342,7 +342,11 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
         second += f" · context {_tokens(act['context'])}"
     lines = [head, second]
     if focus:
-        lines.append(f"NOW {focus['id']} {_short(str(focus.get('title', '')), 44)}")
+        lines.append(f"NOW {focus['id']} {_short(str(focus.get('title', '')), 60)}")
+        if focus.get("quote"):
+            lines.append(f"  you said: {_short(str(focus['quote']), 140)}")
+        if focus.get("next"):
+            lines.append(f"  next: {_short(str(focus['next']), 100)}")
     for r in waiting:
         lines.append(f"WAITING {r['id']} {_short(str(r['waiting']), 44)}")
     if active:

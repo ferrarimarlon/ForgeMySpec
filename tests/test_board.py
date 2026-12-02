@@ -95,6 +95,12 @@ class BoardTests(unittest.TestCase):
         self.assertIn("checked 20% (1/5)", compact)
         self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": compact}), {})
 
+    def test_compact_board_repeats_the_focus_requirement_with_the_users_words(self):
+        board.start(self.root, "R1")
+        compact = board.render(self.root)
+        self.assertIn("NOW R1", compact)
+        self.assertIn("you said:", compact)
+
     def test_render_runs_stale_and_new_checks_itself(self):
         text = board.render(self.root, full=True)
         self.assertIn("board ran 2 stale or new check(s) just now", text)
