@@ -189,10 +189,24 @@
   status: open
   title: Blast - linhagem do que está mudando, por módulo, com ou sem especificação
   quote: Uma coisa que vai ser fenomenal, o Blast. Quando a gente tiver num projeto muito grande, a gente tem que ter uma linhagem do que ele tá tocando, num resumo, nesse prompt aqui, em hierarquia. E aí eu consigo ver a porcentagem do que está mudando em cada um dos módulos e se está firmado com uma especificação ou não.
-  questions:
-  - {ask: "A mudança é medida em relação a quê?", options: ["Ao último push (origin/main)", "Ao último commit", "Ao início do requisito em foco"]}
-  - {ask: "Quando o blast aparece?", options: ["Só quando eu pedir", "Em toda resposta que mudou arquivo"]}
+  flow:
+  - {in: ["arquivos mudados", "requisitos do board"]}
+  - {step: AGRUPAR POR MÓDULO, shows: "módulo > arquivo, % de linhas mudadas"}
+  - {step: LIGAR AO REQUISITO, shows: ["✔ firmado", "~ spec não aprovada", "✗ sem spec"]}
+  - step: TELA NO CHAT
+    shows:
+    - "BLAST · 3 arquivos · 2 módulos"
+    - "src/forgemyspec       12%"
+    - "  board.py     18%  ✔ Instalar (R18)"
+    - "  cli.py        4%  ✗ sem spec"
+    - "tests                  6%"
+    - "  test_board.py 6%  ~ Blast (R15)"
+    - "firmado 70% · não aprovado 20%"
+    - "sem spec 10%"
   examples:
+  - {given: requisito em andamento, then: o blast mede só o que mudou desde que ele começou}
+  - {given: resposta que mudou arquivo, then: o blast aparece sozinho antes do board}
+  - {given: resposta que não mudou arquivo, then: sem blast}
   - {given: "Há mudanças em dois módulos", then: "o blast mostra uma árvore módulo > arquivo com a porcentagem de linhas mudadas em cada nível"}
   - {given: "Um arquivo mudado pertence a um requisito com exemplos aprovados por você", then: "ele aparece como firmado, com o id do requisito"}
   - {given: "Um arquivo mudado não pertence a nenhum requisito", then: "ele aparece como sem especificação"}
