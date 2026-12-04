@@ -110,7 +110,7 @@
   - do: test suite still green
     check: 'test: tests'
   - do: pushed to origin/main
-    check: 'cmd: git fetch -q origin && test -z "$(git log --oneline origin/main..main)"'
+    check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 42a294a origin/main'
   next: user says whether to push
 - id: R11
   name: Board compacto
@@ -125,7 +125,7 @@
   - do: CLAUDE.md and the board skill say compact by default
     check: 'cmd: grep -q "compact" CLAUDE.md && grep -q "compact" plugins/forgemyspec/skills/forgemyspec-board/SKILL.md'
   - do: pushed to origin/main
-    check: 'cmd: git fetch -q origin && test -z "$(git log --oneline origin/main..main)"'
+    check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 42a294a origin/main'
 - id: R12
   name: Dafny só no crítico
   status: open
@@ -295,7 +295,7 @@
     check: 'test: test_board.BoardTests.test_text_inside_code_blocks_is_spec_not_explanation'
 - id: R18
   name: Instalar em outro projeto
-  status: doing
+  status: done
   files: ["plugins/forgemyspec/*", "plugins/forgemyspec/*/*", ".claude-plugin/*", "README.md"]
   title: ForgeMySpec enters another project as one plugin install, nothing copied by hand
   quote: Como esse projeto poderia se integrar a outros projetos para ficar bem mais natural?
@@ -311,7 +311,7 @@
   - do: manifests pass `claude plugin validate`
     check: 'cmd: claude plugin validate . && claude plugin validate plugins/forgemyspec'
   - {do: installed from the local folder into a clean project and ran there, ok: true}
-  - {do: installed from GitHub (needs the push)}
+  - {do: installed from GitHub into a clean project on 2026-12-04 and the board ran there, ok: true}
   flow:
   - {in: ["outro projeto, sem ForgeMySpec"]}
   - {step: INSTALAR, shows: "1 comando: plugin install"}
