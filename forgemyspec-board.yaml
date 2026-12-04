@@ -198,7 +198,8 @@
   - {given: "O blast termina", then: "uma linha de resumo diz quanto da mudança total está firmado e quanto está sem especificação"}
 - id: R16
   name: Sets para txt
-  status: done
+  status: open
+  next: o union do pedido sumiu; o usuário explica as etapas e os exemplos são refeitos
   title: Transformação em Python - interseção de duas sets, filtro maior que 10, saída em txt
   quote: Eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o resultado vai ser escrito no arquivo txt.
   critical: false
