@@ -1,10 +1,38 @@
 {
   "hooks": {
     "Stop": [
-      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/forgemyspec-board\" hook-stop", "timeout": 15}]}
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/forgemyspec-board\" hook-stop",
+            "timeout": 15
+          }
+        ]
+      }
     ],
     "UserPromptSubmit": [
-      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/forgemyspec-board\" hook-prompt", "timeout": 15}]}
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/forgemyspec-board\" hook-prompt",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 15,
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/forgemyspec-board\" hook-pre"
+          }
+        ]
+      }
     ]
   }
 }

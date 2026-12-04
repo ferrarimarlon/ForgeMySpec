@@ -261,7 +261,8 @@ class BoardTests(unittest.TestCase):
         plugin = Path(__file__).resolve().parents[1] / "plugins/forgemyspec"
         self.assertEqual(json.loads((plugin / ".claude-plugin/plugin.json").read_text())["name"], "forgemyspec")
         hooks = json.loads((plugin / "hooks/hooks.json").read_text())["hooks"]
-        for event, arg in (("Stop", "hook-stop"), ("UserPromptSubmit", "hook-prompt")):
+        self.assertEqual(hooks["PreToolUse"][0]["matcher"], "Write|Edit|MultiEdit|NotebookEdit")
+        for event, arg in (("Stop", "hook-stop"), ("UserPromptSubmit", "hook-prompt"), ("PreToolUse", "hook-pre")):
             self.assertIn("${CLAUDE_PLUGIN_ROOT}/bin/forgemyspec-board\" " + arg, hooks[event][0]["hooks"][0]["command"])
         market = json.loads((plugin.parents[1] / ".claude-plugin/marketplace.json").read_text())
         self.assertEqual(market["plugins"][0]["source"], "./plugins/forgemyspec")
@@ -486,6 +487,22 @@ class BoardTests(unittest.TestCase):
         form = board.intake(self.root, "R5")
         self.assertIn("FALTA O MODELO", form)
         self.assertNotIn("CERTO?", form)
+
+    def test_code_before_the_users_approval_is_blocked_by_the_hook(self):
+        r = self._with_examples()
+        write = lambda path: board.hook_pre({"cwd": str(self.root), "tool_name": "Write",  # noqa: E731
+                                             "tool_input": {"file_path": path}})
+        self.assertEqual(write(str(self.root / "code.py")), {})                    # R3 is not in focus yet
+        board.start(self.root, "R3")
+        denied = write(str(self.root / "code.py"))["hookSpecificOutput"]
+        self.assertEqual(denied["permissionDecision"], "deny")
+        self.assertIn("Coupon (R3)", denied["permissionDecisionReason"])
+        self.assertEqual(write(str(self.root / "forgemyspec-board.yaml")), {})     # the requirement can still be written
+        self.assertEqual(write("/tmp/elsewhere.txt"), {})                          # outside the project
+        board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R3 " + board.intake_hash(r)})
+        self.assertEqual(write(str(self.root / "code.py")), {})
+        self._with_examples(then="closes at 70")                                   # changed after approval
+        self.assertEqual(write("code.py")["hookSpecificOutput"]["permissionDecision"], "deny")
 
 
 if __name__ == "__main__":

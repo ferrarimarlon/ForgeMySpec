@@ -832,6 +832,39 @@ def intake(root: Path, rid: str) -> str:
     return "\n".join(out)
 
 
+PRE_DENY = ("{name} ({rid}) is in focus and {state}. No code before the user approves: show its form "
+            "(`{command} intake {rid}`) and wait for the user's own approval.")
+
+
+def hook_pre(event: Dict[str, Any]) -> Dict[str, Any]:
+    """PreToolUse hook on the file-writing tools: while the requirement in focus is not approved by the user,
+    writing code is denied. The board file itself and files outside the project stay writable."""
+    root = find_root(event.get("cwd"))
+    if not (root / BOARD_FILE).exists():
+        return {}
+    target = str((event.get("tool_input") or {}).get("file_path") or (event.get("tool_input") or {}).get("notebook_path") or "")
+    if target:
+        path = Path(target) if Path(target).is_absolute() else root / target
+        try:
+            inside = path.resolve().relative_to(root.resolve())
+        except ValueError:
+            return {}
+        if inside == BOARD_FILE:
+            return {}
+    focus = next((e for e in reversed(_ledger(root)) if e.get("event") == "board-focus"), None)
+    r = next((x for x in load(root) if focus and str(x["id"]).upper() == str(focus.get("id", "")).upper()), None)
+    if r is None or r.get("status") == "done":
+        return {}
+    harvest(root)
+    state = approval(root, r)
+    if state in (None, "approved"):
+        return {}
+    reason = PRE_DENY.format(name=r.get("name") or r.get("title", ""), rid=r["id"], state=APPROVAL_TEXT[state],
+                             command=COMMAND)
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": reason}}
+
+
 def hook_prompt(event: Dict[str, Any]) -> Dict[str, Any]:
     """UserPromptSubmit hook: keeps the user's own message when it approves a requirement's examples."""
     text, root = event.get("prompt"), find_root(event.get("cwd"))
@@ -993,12 +1026,12 @@ def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def main(argv: List[str]) -> int:
-    if argv[:1] in (["hook-stop"], ["hook-prompt"]):
+    if argv[:1] in (["hook-stop"], ["hook-prompt"], ["hook-pre"]):
         try:
             event = json.loads(sys.stdin.read() or "{}")
         except json.JSONDecodeError:
             event = {}
-        print(json.dumps(hook_stop(event) if argv[0] == "hook-stop" else hook_prompt(event)))
+        print(json.dumps({"hook-stop": hook_stop, "hook-prompt": hook_prompt, "hook-pre": hook_pre}[argv[0]](event)))
         return 0
     root = find_root()
     if argv[:1] == ["verify"]:
