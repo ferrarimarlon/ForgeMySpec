@@ -5,7 +5,8 @@ description: Keeps the conversation as a requirements board. Every user request 
 
 # ForgeMySpec board
 
-The reply is the board, not a running chat.
+The reply is the board, not a running chat. Output goes to building the spec: the flow, the hole or the one
+approval question, the board. No recap, no list of what changed, no narration. One line of text at most.
 
 1. For each user request, add a requirement to `forgemyspec-board.yaml` at the project root:
 
