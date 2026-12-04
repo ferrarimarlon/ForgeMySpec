@@ -1,0 +1,9 @@
+name: Uma branch só
+status: done
+title: The revamp is main, with no separate folder
+request: Então eu quero o revamp na main… sem criar uma pasta chamada revamping
+success_criteria:
+- do: main's files are the revamp (board module present, Dafny kernel gone)
+  check: 'cmd: test -f src/forgemyspec/board.py && test ! -e src/forgemyspec/_kernel && test -d forgemyspec-bundle'
+- do: no extra worktree or branch
+  check: 'cmd: test $(git worktree list | wc -l) -eq 1 && test "$(git branch | wc -l)" -eq 1 && git branch | grep -q "^\* main$"'

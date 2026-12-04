@@ -1,0 +1,61 @@
+name: Visual mais fácil de ler
+status: done
+title: Form and board redrawn - Portuguese labels, one idea per line, less noise
+request: Eu acho que tem como ser com um visual mais fácil de ler.
+success_criteria:
+- do: form redrawn - name and id, numbered steps, cases, approval phrase on one line at the end
+  check: 'test: test_board.BoardTests.test_examples_wait_for_the_users_approval'
+  case: [2, 3]
+- do: flow drawn with numbered steps, hole still blocks approval
+  check: 'test: test_board.BoardTests.test_flow_is_drawn_and_a_hole_blocks_approval'
+- do: board redrawn - AGORA first, count on the last line, no line over 44
+  check: 'test: test_board.BoardTests.test_compact_board_is_short_and_keeps_the_hook_marker'
+  case: [4, 6]
+- do: approval phrase only on the requirement in AGORA
+  check: 'test: test_board.BoardTests.test_examples_wait_for_the_users_approval'
+  case: 5
+- do: detail screen (abre R<n>) and full board in Portuguese
+  check: 'test: test_board.BoardTests.test_the_detail_screen_is_in_portuguese_and_narrow'
+  case: [1, 6]
+flow:
+- step: NOVO FORMULÁRIO
+  shows:
+  - "BLAST POR MÓDULO                 R15"
+  - "falta você aprovar"
+  - "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  - "COMO FUNCIONA"
+  - " ① agrupar por módulo"
+  - " ② ligar ao requisito"
+  - " ③ mostrar no chat"
+  - " "
+  - "CASOS"
+  - " 1 mudou arquivo"
+  - "   → blast aparece antes do board"
+  - " 2 não mudou arquivo"
+  - "   → sem blast"
+  - "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  - "CERTO?   aprovo R15 6c3962"
+  - "ERRADO?  nº do caso + como é"
+- step: NOVO BOARD
+  shows:
+  - "AGORA"
+  - " Blast por módulo (R15)"
+  - " falta você aprovar"
+  - " "
+  - "FALTA VOCÊ APROVAR · 3"
+  - " R13 Formulário de entrada"
+  - " R14 Skill de especificação"
+  - " R19 Colado inteiro"
+  - " "
+  - "EM ANDAMENTO · 2"
+  - " R18 Instalar em outro projeto 86%"
+  - " R6  Verificação independente 40%"
+  - " "
+  - "feitos 11 de 20 · 2 checks falhando"
+examples:
+- {given: qualquer tela, then: rótulos em português}
+- {given: formulário, then: "título, passos numerados, casos, e no fim a frase de aprovar em uma linha"}
+- {given: formulário sem pergunta aberta, then: não mostra QUESTIONS nem CRITICAL}
+- {given: board, then: "primeiro AGORA, depois o que falta você aprovar, depois o resto; a contagem vai para a última linha"}
+- {given: board, then: a frase de aprovar aparece só no requisito de AGORA}
+- {given: qualquer tela, then: nenhuma linha passa de 44 caracteres}

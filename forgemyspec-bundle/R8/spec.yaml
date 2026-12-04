@@ -1,0 +1,70 @@
+name: Requisito vem da spec
+status: done
+files: ["src/forgemyspec/specs.py"]
+title: Board requirements must come from the spec, not a side file
+request: O nosso R ali está saindo do nosso harness de spec
+success_criteria:
+- do: o board mostra título, palavras do usuário e passos que estão no spec.yaml do R
+  check: 'test: test_board.BoardTests.test_the_board_shows_what_the_spec_yaml_of_the_requirement_says'
+  case: 1
+- do: R sem spec.yaml não recebe código
+  check: 'test: test_board.BoardTests.test_a_requirement_without_a_spec_yaml_gets_no_code'
+  case: 2
+- do: success_criteria com check vira passo com o mesmo check
+  check: 'test: test_board.BoardTests.test_a_success_criterion_with_a_check_is_a_step_with_the_same_check'
+  case: 3
+- do: título novo no spec.yaml aparece no board; o arquivo antigo do board não é lido
+  check: 'test: test_board.BoardTests.test_only_the_spec_yaml_counts_and_the_old_board_file_is_not_read'
+  case: [4, 5]
+- do: status e foco ficam no spec.yaml de cada R
+  check: 'test: test_board.BoardTests.test_status_and_focus_are_kept_in_the_spec_yaml'
+- do: os requisitos que existiam foram migrados, um bundle por R, e o arquivo antigo sumiu
+  check: 'test: test_board.BoardTests.test_migrate_turns_the_old_board_file_into_one_spec_per_requirement_and_removes_it'
+- do: requisitos em ordem de número; o novo ganha o próximo e já nasce com spec.yaml
+  check: 'test: test_board.BoardTests.test_requirements_come_in_the_order_of_their_number_and_a_new_one_gets_the_next'
+- do: spec.yaml escrito inteiro, com acento, em pasta nova ou que já existe
+  check: 'test: test_board.BoardTests.test_spec_files_are_written_whole_in_folders_new_or_already_there'
+- do: o primeiro pedido de um projeto já nasce como spec.yaml
+  check: 'test: test_board.BoardTests.test_the_first_request_creates_the_board_in_the_project'
+- do: forgemyspec-board.yaml não existe mais neste projeto
+  check: 'cmd: test ! -e forgemyspec-board.yaml && test -f forgemyspec-bundle/R8/spec.yaml'
+flow:
+- {in: ["o pedido do usuário, que vira um R", "o spec.yaml que o /forgemyspec escreve para esse R"]}
+- step: BUNDLE
+  shows: ["cada R é um bundle de spec (spec.yaml escrito pelo /forgemyspec)", "sem spec.yaml não há mudança de código"]
+- step: BOARD LÊ
+  shows: ["título, palavras do usuário e passos vêm do spec.yaml", "os passos são os success_criteria com seus checks"]
+- step: ARQUIVO DO BOARD
+  shows: ["forgemyspec-board.yaml some de vez", "status e foco passam a ficar no spec.yaml de cada R"]
+examples:
+- {given: "um R com spec.yaml escrito pelo /forgemyspec", then: "o board mostra o título, as palavras do usuário e os passos que estão no spec.yaml"}
+- {given: "um R sem spec.yaml", then: "nenhuma mudança de código é feita para ele"}
+- {given: "um success_criteria com check no spec.yaml", then: "aparece no board como passo, com o mesmo check"}
+- {given: "o título muda no spec.yaml", then: "o board mostra o título novo, sem editar forgemyspec-board.yaml"}
+- {given: "título, palavras ou passos escritos só em forgemyspec-board.yaml", then: "o board não os usa: o que vale é o spec.yaml"}
+model:
+  inputs: [pedido, spec.yaml]
+  steps:
+  - {step: BUNDLE, needs: 1, takes: [pedido], gives: R com bundle}
+  - {step: BOARD LÊ, needs: 2, takes: [R com bundle, spec.yaml], gives: R no board}
+  - {step: ARQUIVO DO BOARD, needs: 1, takes: [R no board], gives: status e foco}
+  terms:
+    spec do R: [com spec.yaml, sem spec.yaml]
+    mudança de código do R: [liberada, barrada]
+    origem do conteúdo do R: [spec.yaml, nenhuma]
+  fixed: {arquivo do board: some}
+  choices:
+    arquivo do board: {values: [guarda só status e foco, some], ask: "forgemyspec-board.yaml fica só com status e foco, ou some de vez?"}
+  rules:
+  - {when: {spec do R: com spec.yaml}, then: {mudança de código do R: liberada, origem do conteúdo do R: spec.yaml}, text: "R com spec.yaml: o board lê título, palavras e passos dele, e o código pode mudar", from: "caso 1"}
+  - {when: {spec do R: sem spec.yaml}, then: {mudança de código do R: barrada, origem do conteúdo do R: nenhuma}, text: "R sem spec.yaml: nenhuma mudança de código", from: "caso 2"}
+  assumed:
+    harness de spec: "o /forgemyspec, que escreve o spec.yaml de cada bundle"
+    R: "o requisito mostrado no board"
+    onde fica o spec.yaml: "uma pasta de bundle por R"
+    palavras do usuário: "ficam guardadas no spec.yaml, palavra por palavra"
+    passos: "os success_criteria do spec.yaml, cada um com o seu check"
+    requisitos que já existem: "migrados, um bundle por R, e continuam aparecendo no board"
+    status e foco: "guardados no spec.yaml de cada R"
+    formulário e aprovação: "continuam como hoje"
+focus: true

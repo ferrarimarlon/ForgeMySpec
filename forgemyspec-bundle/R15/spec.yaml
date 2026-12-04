@@ -1,0 +1,38 @@
+name: Blast por módulo
+status: done
+files: ["src/forgemyspec/blast.py"]
+success_criteria:
+- do: árvore módulo > arquivo com % mudado, quem firma cada arquivo e o resumo
+  check: 'test: test_board.BoardTests.test_blast_shows_modules_files_share_changed_and_who_signs_each'
+  case: [1, 2, 3, 4, 5, 6, 7, 8]
+- do: mede desde o início do requisito em andamento; o requisito em foco firma primeiro; cabe em 44 colunas
+  check: 'test: test_board.BoardTests.test_blast_counts_from_the_start_of_the_requirement_and_the_one_in_focus_signs_first'
+  case: 1
+- do: o arquivo do board fica fora do blast; módulo que cabe certinho aparece inteiro
+  check: 'test: test_board.BoardTests.test_blast_leaves_the_board_file_out_and_shows_whole_a_module_that_just_fits'
+  case: 4
+title: Blast - linhagem do que está mudando, por módulo, com ou sem especificação
+request: Uma coisa que vai ser fenomenal, o Blast. Quando a gente tiver num projeto muito grande, a gente tem que ter uma linhagem do que ele tá tocando, num resumo, nesse prompt aqui, em hierarquia. E aí eu consigo ver a porcentagem do que está mudando em cada um dos módulos e se está firmado com uma especificação ou não.
+flow:
+- {in: ["arquivos mudados", "requisitos do board"]}
+- {step: AGRUPAR POR MÓDULO, shows: "módulo > arquivo, % de linhas mudadas"}
+- {step: LIGAR AO REQUISITO, shows: ["✔ firmado", "~ spec não aprovada", "✗ sem spec"]}
+- step: TELA NO CHAT
+  shows:
+  - "BLAST · 3 arquivos · 2 módulos"
+  - "src/forgemyspec       12%"
+  - "  board.py     18%  ✔ Instalar (R18)"
+  - "  cli.py        4%  ✗ sem spec"
+  - "tests                  6%"
+  - "  test_board.py 6%  ~ Blast (R15)"
+  - "firmado 70% · não aprovado 20%"
+  - "sem spec 10%"
+examples:
+- {given: requisito em andamento, then: o blast mede só o que mudou desde que ele começou}
+- {given: resposta que mudou arquivo, then: o blast aparece sozinho antes do board}
+- {given: resposta que não mudou arquivo, then: sem blast}
+- {given: "Há mudanças em dois módulos", then: "o blast mostra uma árvore módulo > arquivo com a porcentagem de linhas mudadas em cada nível"}
+- {given: "Um arquivo mudado pertence a um requisito com exemplos aprovados por você", then: "ele aparece como firmado, com o id do requisito"}
+- {given: "Um arquivo mudado não pertence a nenhum requisito", then: "ele aparece como sem especificação"}
+- {given: "Um arquivo mudado pertence a um requisito ainda não aprovado", then: "ele aparece como especificação não aprovada"}
+- {given: "O blast termina", then: "uma linha de resumo diz quanto da mudança total está firmado e quanto está sem especificação"}

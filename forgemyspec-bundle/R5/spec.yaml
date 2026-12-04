@@ -1,0 +1,7 @@
+name: Push do board
+status: done
+title: Push the board updates
+request: faz o push.
+success_criteria:
+- do: local main has no commits missing from origin/main
+  check: 'cmd: git fetch -q origin && git merge-base --is-ancestor b766277 origin/main'

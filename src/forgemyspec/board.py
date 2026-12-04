@@ -1,6 +1,8 @@
 """The conversation board: every request the user makes is a requirement, shown as status bars in the chat.
 
-Requirements live in `forgemyspec-board.yaml` at the project root. Each step of a requirement is its contract; a
+Each requirement is a spec bundle: `forgemyspec-bundle/R<n>/spec.yaml`. Its title, the user's words (`request`),
+its steps (`success_criteria`, each with its check), its status and the focus mark are read from that file; there is
+no board file. Each step of a requirement is its contract; a
 step may name a check (`test: <unittest id>` or `cmd: <shell command>`). A step is verified only when its check ran and passed: the board runs
 every stale or new check itself (within a time budget) each time it prints, and `verify` runs them all; and the result holds while the code is unchanged (a fingerprint of every project file except the
 board). A step marked `ok: true` without a check is only claimed. Activity, tokens and context come from the
@@ -33,9 +35,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 
-from . import critical, proved
+from . import critical, proved, specs
+from .specs import SPECS_DIR, has_board, migrate, spec_path  # noqa: F401
 
-BOARD_FILE = Path("forgemyspec-board.yaml")
 STATE_DIR = Path(".forgemyspec") / "state"
 CHECKS_FILE = "board-checks.json"
 STATUSES = ("done", "doing", "open", "blocked")
@@ -137,11 +139,7 @@ def bar(part: float, total: float, width: int = WIDTH) -> str:
 
 
 def load(root: Path) -> List[Dict[str, Any]]:
-    try:
-        data = yaml.safe_load((root / BOARD_FILE).read_text(encoding="utf-8")) or []
-    except OSError:
-        return []
-    reqs = [r for r in data if isinstance(r, dict) and r.get("id")]
+    reqs = specs.read(root)
     marked = [r for r in reqs if critical.is_critical(r)]
     results = _checks(root) if marked else {}
     for r in marked:   # what the form and the approval hash need from the Dafny file, and the mark by the name
@@ -150,16 +148,29 @@ def load(root: Path) -> List[Dict[str, Any]]:
     return reqs
 
 
+def in_focus(root: Path) -> Dict[str, str]:
+    """The requirement being worked on: the one whose spec.yaml says `focus: true`, with the commit it started
+    from. A requirement started without a spec.yaml is in focus too, so that code for it can be refused."""
+    events = [e for e in _ledger(root) if e.get("event") == "board-focus" and e.get("id")]
+    marked = [str(r["id"]) for r in load(root) if r.get("focus") is True]
+    last = str(events[-1]["id"]).upper() if events else ""
+    rid = marked[-1] if marked else last if last and not spec_path(root, last).is_file() else ""
+    if not rid:
+        return {}
+    return {"id": rid, "head": next((str(e.get("head") or "") for e in reversed(events)
+                                     if str(e["id"]).upper() == rid.upper()), "")}
+
+
 # ---------------------------------------------------------------------------
 # Checks: the only way a step becomes verified
 # ---------------------------------------------------------------------------
 
 
 def fingerprint(root: Path) -> str:
-    """Hash of every tracked and untracked project file except the board itself and the board state."""
+    """Hash of every tracked and untracked project file except the requirements' bundles and the board state."""
     listed = subprocess.run(["git", "-C", str(root), "ls-files", "-co", "--exclude-standard"],
                             capture_output=True, text=True).stdout.split("\n")
-    files = sorted(f for f in listed if f and f != BOARD_FILE.as_posix() and not f.startswith(STATE_DIR.as_posix())
+    files = sorted(f for f in listed if f and not f.startswith((SPECS_DIR.as_posix() + "/", STATE_DIR.as_posix()))
                    and (root / f).is_file())
     digest = hashlib.sha256()
     if files:
@@ -281,15 +292,8 @@ def progress(r: Dict[str, Any], results: Dict[str, Dict[str, Any]], fp: str) -> 
 
 
 def add(root: Path, name: str, quote: str) -> str:
-    """Appends a requirement with the next id; creates the board file on the first one."""
-    path = root / BOARD_FILE
-    rid = "R%d" % (max([int(r["id"][1:]) for r in load(root) if str(r["id"])[1:].isdigit()] or [0]) + 1)
-    old = path.read_text(encoding="utf-8") if path.exists() else ""
-    entry = "- id: %s\n  name: %s\n  status: open\n  title: %s\n  quote: %s\n  steps: []\n" % (
-        rid, json.dumps(name, ensure_ascii=False), json.dumps(name, ensure_ascii=False),
-        json.dumps(quote, ensure_ascii=False))
-    path.write_text(old + ("" if not old or old.endswith("\n") else "\n") + entry, encoding="utf-8")
-    return rid
+    """Writes a requirement with the next id as its own spec.yaml."""
+    return specs.create(root, name, quote)
 
 
 def _git(root: Path, *args: str) -> str:
@@ -300,6 +304,7 @@ def _git(root: Path, *args: str) -> str:
 def start(root: Path, rid: str) -> None:
     """Marks the requirement now being worked on: actions from here on count toward it."""
     _append_ledger(root, {"event": "board-focus", "id": rid.upper(), "ts": _now(), "head": _git(root, "rev-parse", "HEAD")})
+    specs.set_focus(root, rid)   # the focus is kept in the spec.yaml itself
 
 
 def transcript(root: Path) -> Optional[Path]:
@@ -357,7 +362,7 @@ def activity(root: Path) -> Dict[str, Any]:
             if kind and bucket is not None:
                 bucket[kind] += 1
     return {"runs": runs, "writes": writes, "tokens": tokens, "context": context, "per": per,
-            "focus": focuses[-1][1] if focuses else None}
+            "focus": in_focus(root).get("id")}
 
 
 def effort(act: Dict[str, Any], rid: str) -> str:
@@ -838,7 +843,7 @@ def intake(root: Path, rid: str) -> str:
     if len(out[-1]) + len(str(r["id"])) < NARROW:
         out[-1] += " " * (NARROW - len(out[-1]) - len(str(r["id"]))) + str(r["id"])
     if not examples(r) and not flow(r):
-        return "\n".join(out + _wrap("ainda sem fluxo nem casos: escreva-os em forgemyspec-board.yaml antes de "
+        return "\n".join(out + _wrap("ainda sem fluxo nem casos: escreva-os no spec.yaml dele antes de "
                                      "mostrar o formulário"))
     state = approval(root, r)
     out += [APPROVAL_TEXT[state], RULE]
@@ -881,10 +886,14 @@ PRE_DENY = ("{name} ({rid}) is in focus and {state}. No code before the user app
             "(`{command} intake {rid}`) and wait for the user's own approval.")
 
 
+PRE_NO_SPEC = ("{rid} is in focus and has no spec.yaml. No code change without one: write {path} first "
+               "(the requirement, the user's words, the success criteria).")
+
+
 def _snapshot(root: Path) -> Dict[str, str]:
     out = {}
     for name in _git(root, "ls-files", "-co", "--exclude-standard").splitlines():
-        if name == str(BOARD_FILE) or name.startswith(str(STATE_DIR)):
+        if name.startswith((SPECS_DIR.as_posix() + "/", str(STATE_DIR))):
             continue
         try:
             out[name] = hashlib.sha256((root / name).read_bytes()).hexdigest()
@@ -908,7 +917,7 @@ def hook_pre(event: Dict[str, Any]) -> Dict[str, Any]:
     """PreToolUse hook on the file-writing tools: while the requirement in focus is not approved by the user,
     writing code is denied. The board file itself and files outside the project stay writable."""
     root = find_root(event.get("cwd"))
-    if not (root / BOARD_FILE).exists():
+    if not has_board(root):
         return {}
     target = str((event.get("tool_input") or {}).get("file_path") or (event.get("tool_input") or {}).get("notebook_path") or "")
     if target:
@@ -917,10 +926,14 @@ def hook_pre(event: Dict[str, Any]) -> Dict[str, Any]:
             inside = path.resolve().relative_to(root.resolve())
         except ValueError:
             return {}
-        if inside == BOARD_FILE:
+        if inside.parts[:1] == (SPECS_DIR.name,):
             return {}
-    focus = next((e for e in reversed(_ledger(root)) if e.get("event") == "board-focus"), None)
-    r = next((x for x in load(root) if focus and str(x["id"]).upper() == str(focus.get("id", "")).upper()), None)
+    focus = in_focus(root)
+    r = next((x for x in load(root) if focus and str(x["id"]).upper() == focus["id"].upper()), None)
+    if focus and r is None:   # started without a spec.yaml: no code for it
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": PRE_NO_SPEC.format(
+                                           rid=focus["id"], path=spec_path(root, focus["id"]).relative_to(root))}}
     if r is None or r.get("status") == "done":
         return {}
     if target and critical.dafny_file(r) and str(inside) == critical.dafny_file(r):
@@ -939,8 +952,8 @@ def hook_compact(event: Dict[str, Any]) -> Dict[str, Any]:
     """SessionStart hook after a compaction: the requirement being implemented comes first in the new context,
     with its contract when it is critical."""
     root = find_root(event.get("cwd"))
-    focus = next((e for e in reversed(_ledger(root)) if e.get("event") == "board-focus"), None)
-    r = next((x for x in load(root) if focus and str(x["id"]).upper() == str(focus.get("id", "")).upper()), None)
+    focus = in_focus(root)
+    r = next((x for x in load(root) if focus and str(x["id"]).upper() == focus["id"].upper()), None)
     if r is None or r.get("status") == "done":
         return {}
     note = COMPACT_FIRST.format(rid=r["id"], command=COMMAND) + "\n\n" + detail(root, r["id"])
@@ -950,12 +963,12 @@ def hook_compact(event: Dict[str, Any]) -> Dict[str, Any]:
 def hook_prompt(event: Dict[str, Any]) -> Dict[str, Any]:
     """UserPromptSubmit hook: keeps the user's own message when it approves a requirement's examples."""
     text, root = event.get("prompt"), find_root(event.get("cwd"))
-    has_board = (root / BOARD_FILE).exists()
-    if has_board and isinstance(text, str) and APPROVE.search(text):
+    has_board_now = has_board(root)
+    if has_board_now and isinstance(text, str) and APPROVE.search(text):
         _append_ledger(root, {"event": "user-approval", "text": text[:4000], "ts": _now()})
     if not os.getenv("FORGEMYSPEC_BOARD_CMD"):
         return {}
-    note = (PROMPT_BOARD if has_board else PROMPT_NONE).format(command=COMMAND)
+    note = (PROMPT_BOARD if has_board_now else PROMPT_NONE).format(command=COMMAND)
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": note}}
 
 
@@ -1088,11 +1101,11 @@ def covered(event: Dict[str, Any]) -> bool:
 def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
     """Remembers the session transcript; a reply without the board is sent back once to paste it."""
     root = find_root(event.get("cwd"))
-    if not (root / BOARD_FILE).exists():
+    if not has_board(root):
         return {}  # a project without a board is left alone: nothing written, nothing blocked
     if event.get("transcript_path"):
         (state_dir(root) / "session.json").write_text(json.dumps({"transcript_path": event["transcript_path"]}))
-    if (root / BOARD_FILE).exists() and not event.get("stop_hook_active") \
+    if not event.get("stop_hook_active") \
             and not BOARD_MARK.search(_last_reply(event)) \
             and not any(mark in _last_reply(event) for mark in FORM_MARKS):   # a form is the one box of its reply
         return {"decision": "block", "reason": STOP_MISSING.format(command=COMMAND)}
@@ -1101,7 +1114,7 @@ def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
         if reason:
             return {"decision": "block", "reason": reason}
     text = prose(_last_reply(event))
-    if (root / BOARD_FILE).exists() and not event.get("stop_hook_active") \
+    if not event.get("stop_hook_active") \
             and (len(text) > PROSE_LINES or sum(len(line) for line in text) > PROSE_CHARS) \
             and not ASKED.search(_last_user_text(event)):
         return {"decision": "block", "reason": STOP_PROSE.format(lines=len(text), limit=PROSE_LINES)}
@@ -1148,6 +1161,9 @@ def main(argv: List[str]) -> int:
         return 0
     if argv[:1] in (["force"], ["forca"], ["força"]) and len(argv) == 2:
         print(_remember(root, "test", force_box(root, argv[1])))
+        return 0
+    if argv[:1] == ["migrate"]:
+        print(f"{migrate(root)} requisitos migrados para {SPECS_DIR}/")
         return 0
     if argv[:1] == ["mark"]:
         mark(root)

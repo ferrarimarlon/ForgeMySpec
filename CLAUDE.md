@@ -24,7 +24,7 @@ The `forgemyspec-default` agent (`plugins/forgemyspec/agents/forgemyspec-default
 
 ## Conversation Board
 
-The reply is the board. For each user request: add a requirement to `forgemyspec-board.yaml` (status, the user's
+The reply is the board. For each user request: add a requirement as `forgemyspec-bundle/R<n>/spec.yaml` (status, the user's
 words, checkable steps = its contract), run `PYTHONPATH=src python3 -m forgemyspec.board start R<n>`. When the
 request changes behaviour, first write `examples` (and `questions`, `critical`) in the requirement, paste
 `board intake R<n>` whole in a code block (text always; a drawn form is only an extra, it does not appear over

@@ -1,0 +1,13 @@
+name: Limpar histórico do GitHub
+status: done
+title: Purge recent pushes from GitHub history
+request: so we need to purge the history of the last github pushes of this
+success_criteria:
+- do: Dafny/v0.6 line (eff3c28..323bd0d) gone from origin/main; main = f95101a + revamp, same trees
+  check: 'cmd: git fetch -q origin && git merge-base --is-ancestor f95101a origin/main && ! git merge-base --is-ancestor eff3c28 origin/main'
+- {do: board fixed to the new commit ids, ok: true}
+- do: lint and spec code unchanged after the rewrite
+  check: 'cmd: git diff --quiet f95101a HEAD -- src/forgemyspec/linting.py src/forgemyspec/models.py src/forgemyspec/generator.py'
+- do: origin/test branch deleted
+  check: 'cmd: test -z "$(git ls-remote --heads origin test)"'
+evidence: 'backup: ~/forgemyspec-pre-purge-20261202.bundle (old main 6560d91, old test 81f5f75)'

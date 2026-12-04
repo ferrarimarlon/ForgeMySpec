@@ -1,0 +1,77 @@
+name: Simulador de restrições
+status: done
+files: ["src/forgemyspec/simulator.py"]
+model:
+  choices:
+    sem modelo: {values: [trava o formulário, só avisa], ask: "requisito sem modelo: trava ou só avisa?"}
+  fixed: {sem modelo: trava o formulário}
+success_criteria:
+- do: passo sem entrada suficiente abre o buraco sozinho e trava a aprovação
+  check: 'test: test_board.BoardTests.test_simulator_opens_the_hole_of_a_step_that_lacks_an_input'
+  case: [1, 8]
+- do: duas regras de negócio que batem no mesmo caso viram CONFLITO com os limitantes
+  check: 'test: test_board.BoardTests.test_simulator_shows_two_business_rules_that_collide_in_one_case'
+  case: 2
+- do: termo que ninguém definiu trava, e passa quando é definido
+  check: 'test: test_board.BoardTests.test_simulator_stops_on_a_word_nobody_defined_and_passes_once_defined'
+  case: 3
+- do: conta as saídas possíveis e mostra a pergunta que mais decide
+  check: 'test: test_board.BoardTests.test_simulator_counts_what_is_still_open_and_asks_what_decides_most'
+  case: [5, 6]
+- do: regras sem número (papel, status, permissão) resolvem igual e mostram os casos
+  check: 'test: test_board.BoardTests.test_simulator_solves_rules_without_any_number_and_shows_the_cases'
+  case: 4
+- do: roda antes do formulário; sem modelo o formulário não tem como ser aprovado
+  check: 'test: test_board.BoardTests.test_a_form_without_a_model_cannot_be_approved_by_a_plain_yes'
+  case: 7
+- do: regras que concordam não são conflito; sem saída é conflito; o limite exato ainda resolve
+  check: 'test: test_board.BoardTests.test_simulator_edges_rules_that_agree_no_way_out_and_the_size_it_takes_on'
+  case: [2, 5]
+- {do: "saída numérica concreta do exemplo das sets (txt 12, 20): o simulador não faz conta"}
+title: A constraint solver in the harness runs on every requirement before the form - finds missing inputs, conflicts and what is still free
+request: Só se antes de qualquer coisa você construísse um mecanismo de simulador de restrições em harness. Você teria pego o exemplo de union e depois join, faltando uma terceira lista. À medida que a gente vai pedindo, os pedidos entram em conflito, e aí dá pra ver quais são os limitantes. Um harness estilo o que resolve o sudoku, para problemas bem intrincados.
+flow:
+- {in: ["o pedido, escrito como passos", "cada passo: o que precisa e o que entrega", "regras dos outros requisitos"]}
+- step: RESOLVER (como sudoku)
+  shows: ["propaga as regras e testa as combinações", "até fechar, travar ou sobrar opção"]
+- step: FALTA ENTRADA
+  shows:
+  - "SIMULADOR · Sets para txt"
+  - " ① UNION   precisa 2 · tem 2  ✔"
+  - " ② JOIN    precisa 2 · tem 1  ✗"
+  - "    falta: join com quem?"
+  - " ③ SELECT  precisa 1 · tem 1  ✔"
+  - " ④ TXT     precisa 1 · tem 1  ✔"
+  - "TRAVADO · falta 1 entrada"
+- step: CONFLITO (regra de negócio)
+  shows:
+  - "CONFLITO · pedido VIP de R$ 800"
+  - " R7 acima de R$ 500 o gerente aprova"
+  - " R9 cliente VIP é aprovado na hora"
+  - "os dois valem ao mesmo tempo:"
+  - " espera o gerente ou sai na hora?"
+  - "limitantes: R7 caso 2 · R9 caso 1"
+- step: TERMO SEM DEFINIÇÃO
+  shows:
+  - "TRAVADO · desconto para cliente antigo"
+  - " antigo não está definido em lugar"
+  - " nenhum: quanto tempo? quantas compras?"
+- step: SOBRA OPÇÃO
+  shows:
+  - "ABERTO · 4 saídas possíveis"
+  - "pergunta que mais decide:"
+  - " a saída é ordenada?  (4 → 2)"
+- step: FECHOU
+  shows:
+  - "FECHOU · 1 saída possível"
+  - " A={1,5,12} B={5,20,30} C={5,12,20,99}"
+  - " txt: 12, 20"
+examples:
+- {given: passo que precisa de 2 entradas e só recebe 1, then: "o simulador abre o buraco sozinho e trava a aprovação"}
+- {given: duas regras de negócio que valem para o mesmo caso com resultados diferentes, then: "CONFLITO, com um caso concreto onde batem e o limitante de cada lado"}
+- {given: regra que usa um termo que nenhum requisito define, then: "TRAVADO, apontando o termo"}
+- {given: "regras sem número nenhum (status, papel, permissão, prazo)", then: "resolve igual: os valores são categorias, não contas"}
+- {given: pedido que admite mais de uma saída, then: "mostra quantas e a pergunta que mais reduz as opções"}
+- {given: tudo fecha em uma saída, then: "mostra essa saída concreta, que vira caso do formulário"}
+- {given: qualquer requisito novo, then: "o simulador roda antes do formulário; travado ou em conflito não dá para aprovar"}
+- {given: o pedido do union e join de antes, then: "TRAVADO no JOIN, sem eu perguntar nada torto"}

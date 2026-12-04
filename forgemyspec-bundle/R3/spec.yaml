@@ -1,0 +1,7 @@
+name: Push do revamp
+status: done
+title: Push the revamp to GitHub
+request: Faz o push.
+success_criteria:
+- do: HEAD 12134c7 (was 98287c0) is on origin/main
+  check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 12134c7 origin/main'

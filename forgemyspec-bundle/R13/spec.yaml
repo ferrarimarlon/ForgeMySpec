@@ -1,0 +1,36 @@
+name: Formulário de entrada
+status: done
+title: Interactive intake form for every requirement
+request: E tem como essa caixa ser aqui dentro do próprio prompt, para a gente poder ter um Forge mais spec muito mais interativo do que eu ficar editando arquivos do lado de fora? Vamos refazer esse formulário que atualmente está aparecendo e vamos colocar esse.
+success_criteria:
+- do: formulário em texto, estreito, com a frase de aprovar
+  check: 'test: test_board.BoardTests.test_examples_wait_for_the_users_approval'
+  case: 6
+- do: aprovação só vale da sua mensagem; muda o caso, cai a aprovação
+  check: 'test: test_board.BoardTests.test_approval_comes_only_from_the_users_message_and_goes_stale_when_examples_change'
+  case: [2, 3]
+- do: caso marcado errado não conta como aprovação
+  check: 'test: test_board.BoardTests.test_a_wrong_example_is_not_an_approval'
+  case: 4
+- do: frase escrita pelo Claude ou saída de ferramenta não conta
+  check: 'test: test_board.BoardTests.test_approval_is_read_from_the_session_only_where_the_user_spoke'
+  case: 5
+- do: um "aprovado" simples vale para o formulário mostrado
+  check: 'test: test_board.BoardTests.test_a_plain_aprovado_approves_the_form_last_shown_and_nothing_else'
+- do: código antes da aprovação é bloqueado pelo hook (Write e Edit)
+  check: 'test: test_board.BoardTests.test_code_before_the_users_approval_is_blocked_by_the_hook'
+  case: 1
+- {do: edição de arquivo feita por comando de shell também é bloqueada}
+examples:
+- {given: "Você pede algo que muda comportamento", then: "o Claude abre o formulário no chat antes de escrever código"}
+- {given: "Você clica em Aprovo no formulário e envia", then: "o board mostra o requisito como aprovado por você"}
+- {given: "Um exemplo muda depois da sua aprovação", then: "a aprovação cai e o board pede outra"}
+- {given: "Você marca um exemplo como Errado e aprova na mesma mensagem", then: "não conta como aprovação"}
+- {given: "O Claude escreve a frase de aprovação numa resposta dele", then: "não conta, só vale mensagem enviada por você"}
+- {given: "Você está no Remote Control ou no terminal, onde formulário desenhado não aparece", then: "o formulário chega como texto num bloco de código e você aprova digitando"}
+model:
+  choices:
+    código antes da aprovação:
+      values: [o hook bloqueia, só aparece aviso no board]
+      ask: "se o Claude tentar escrever código antes de você aprovar: o hook bloqueia ou só avisa?"
+  fixed: {código antes da aprovação: o hook bloqueia}

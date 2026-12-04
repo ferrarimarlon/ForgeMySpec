@@ -16,7 +16,7 @@ ForgeMySpec compiles natural-language requirements into a structured artifact bu
 ```
 
 The plugin brings the skills, the default agent, both hooks and the board's code. Nothing is copied into the
-project by hand. A project without `forgemyspec-board.yaml` is left alone; the first request that becomes a
+project by hand. A project without a `forgemyspec-bundle/R<n>/spec.yaml` is left alone; the first request that becomes a
 requirement creates the board at the project root. Needs `python3` with PyYAML.
 
 ## Why Use This?
@@ -48,7 +48,7 @@ Full data: [`experiments/COMPARATIVE_REPORT.md`](experiments/COMPARATIVE_REPORT.
 
 ## The board: every request, verified or only claimed
 
-Every request becomes a requirement in `forgemyspec-board.yaml`, with your own words and checkable steps. Each
+Every request becomes a requirement with its own spec, `forgemyspec-bundle/R<n>/spec.yaml`, with your own words and checkable steps. Each
 reply ends with the board, printed by the harness (`PYTHONPATH=src python3 -m forgemyspec.board`), never typed by
 the model:
 

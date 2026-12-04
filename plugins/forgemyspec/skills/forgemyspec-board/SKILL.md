@@ -16,15 +16,15 @@ description: Keeps the conversation as a requirements board. Every user request 
 The reply is the board, not a running chat. Output goes to building the spec: the flow, the hole or the one
 approval question, the board. No recap, no list of what changed, no narration. One line of text at most.
 
-1. For each user request, add a requirement to `forgemyspec-board.yaml` at the project root:
+1. For each user request, write a requirement as its own spec bundle, `forgemyspec-bundle/R7/spec.yaml` (the folder
+   name is the id; there is no board file, and a requirement without a spec.yaml gets no code):
 
    ```yaml
-   - id: R7
      name: "Sets para txt"   # 2-4 words, the user's language: how the user will recognise it everywhere
      status: doing        # done | doing | open | blocked
      title: "Short name of the requirement"
-     quote: "the user's own words"
-     steps:
+     request: "the user's own words"
+     success_criteria:
        - {do: "a step with proof", check: "test: test_x.Class.test_y"}   # or check: "cmd: <shell command>"
        - {do: "a step only the user can confirm", ok: true}            # shown as claimed (?)
      evidence: "test or command output that shows it"

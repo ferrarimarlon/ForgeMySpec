@@ -24,7 +24,7 @@ def blast_data(root: Path) -> Dict[str, Any]:
     with its share of lines changed and the requirement whose `files` patterns cover it."""
     board.harvest(root)  # an approval the user just gave counts before the files are marked
     reqs = board.load(root)
-    focus = next((e for e in reversed(board._ledger(root)) if e.get("event") == "board-focus"), None) or {}
+    focus = board.in_focus(root)
     base = focus.get("head") if focus.get("head") and board._git(root, "cat-file", "-t", focus["head"]) else "HEAD"
     if not board._git(root, "rev-parse", "--verify", "-q", base):
         return {"files": [], "modules": {}}
@@ -35,7 +35,7 @@ def blast_data(root: Path) -> Dict[str, Any]:
             changes[name] = (int(added), int(deleted))
     for name in board._git(root, "ls-files", "--others", "--exclude-standard").splitlines():
         changes[name] = (_count_lines(root / name), 0)
-    skip = (str(board.BOARD_FILE), str(board.STATE_DIR))
+    skip = (board.SPECS_DIR.as_posix() + "/", str(board.STATE_DIR))
     ordered = sorted(reqs, key=lambda r: (str(r["id"]).upper() == str(focus.get("id", "")).upper(),
                                           int(str(r["id"])[1:]) if str(r["id"])[1:].isdigit() else 0), reverse=True)
     states = {r["id"]: board.approval(root, r) for r in reqs}

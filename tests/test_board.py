@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 import unittest
 import unittest.mock
+
+import yaml
 from pathlib import Path
 
 from support import SRC  # noqa: F401  (puts src on sys.path)
@@ -36,9 +38,21 @@ class BoardTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
-        (self.root / "forgemyspec-board.yaml").write_text(BOARD)
+        self._board(BOARD)
         (self.root / "code.py").write_text("x = 1\n")
         os.environ.pop("CLAUDE_PROJECT_DIR", None)
+
+    def _board(self, text):
+        """Writes the requirements of the test, given as one list, each as its own spec.yaml."""
+        focus = [r["id"] for r in board.load(self.root) if r.get("focus")]     # an edit keeps what is in focus
+        shutil.rmtree(self.root / "forgemyspec-bundle", ignore_errors=True)
+        for r in yaml.safe_load(text) or []:
+            spec = {("request" if k == "quote" else "success_criteria" if k == "steps" else k): v
+                    for k, v in r.items() if k != "id"}
+            spec.update({"focus": True} if r["id"] in focus else {})
+            folder = self.root / "forgemyspec-bundle" / r["id"]
+            folder.mkdir(parents=True)
+            (folder / "spec.yaml").write_text(yaml.safe_dump(spec, allow_unicode=True, sort_keys=False))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -55,7 +69,7 @@ class BoardTests(unittest.TestCase):
     def test_board_change_does_not_make_checks_stale(self):
         board.verify(self.root)
         before = board.fingerprint(self.root)
-        (self.root / "forgemyspec-board.yaml").write_text(BOARD + "\n")
+        self._board(BOARD + "\n")
         self.assertEqual(before, board.fingerprint(self.root))
 
     def test_render_shows_status_checked_and_claimed_shares(self):
@@ -111,7 +125,7 @@ class BoardTests(unittest.TestCase):
         self.assertNotIn("o board rodou", board.render(self.root, full=True))
 
     def _with_examples(self, then="closes at 80"):
-        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+        self._board(BOARD + """
 - id: R3
   status: open
   title: Coupon
@@ -177,7 +191,7 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.approval(self.root, r), "approved")
 
     def test_flow_is_drawn_and_a_hole_blocks_approval(self):
-        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+        self._board(BOARD + """
 - id: R4
   status: open
   title: Pipeline
@@ -228,7 +242,7 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.hook_stop(self._event("faz o union", form)), {})
 
     def test_a_project_without_a_board_is_left_alone(self):
-        (self.root / "forgemyspec-board.yaml").unlink()
+        shutil.rmtree(self.root / "forgemyspec-bundle")
         event = {"cwd": str(self.root), "transcript_path": str(self.root / "t.jsonl"),
                  "last_assistant_message": "long\n" * 9}
         self.assertEqual(board.hook_stop(event), {})
@@ -236,7 +250,7 @@ class BoardTests(unittest.TestCase):
         self.assertFalse((self.root / ".forgemyspec").exists())
 
     def test_the_first_request_creates_the_board_in_the_project(self):
-        (self.root / "forgemyspec-board.yaml").unlink()
+        shutil.rmtree(self.root / "forgemyspec-bundle")
         self.assertEqual(board.add(self.root, "Login: e-mail", 'ela disse "entra com e-mail"'), "R1")
         self.assertEqual(board.add(self.root, "Sair", "botão de sair"), "R2")
         loaded = board.load(self.root)
@@ -247,7 +261,7 @@ class BoardTests(unittest.TestCase):
     def test_the_plugin_runs_the_board_in_a_project_that_has_no_forgemyspec_source(self):
         launcher = Path(__file__).resolve().parents[1] / "plugins/forgemyspec/bin/forgemyspec-board"
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "CLAUDE_PROJECT_DIR")}
-        (self.root / "forgemyspec-board.yaml").unlink()
+        shutil.rmtree(self.root / "forgemyspec-bundle")
         run = lambda *args, **kw: subprocess.run([str(launcher), *args], cwd=self.root, env=env,
                                                  capture_output=True, text=True, **kw)
         told = json.loads(run("hook-prompt", input=json.dumps({"cwd": str(self.root), "prompt": "faz login"})).stdout)
@@ -285,7 +299,7 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": "```\n" + box + "\n```"}), {})
 
     def test_the_test_box_says_passed_or_no_test(self):
-        (self.root / "forgemyspec-board.yaml").write_text(BOARD.replace('"cmd: false"', '"cmd: true "'))
+        self._board(BOARD.replace('"cmd: false"', '"cmd: true "'))
         self.assertIn("PASSOU · 2 de 2", board.test_box(self.root, "R1"))
         self.assertIn("SEM TESTE", board.test_box(self.root, "R2"))
         self.assertNotIn("PASSOU", board.test_box(self.root, "R2"))
@@ -346,7 +360,7 @@ class BoardTests(unittest.TestCase):
         self.assertLessEqual(max(len(line) for line in screen.splitlines()), board.NARROW)
 
     def _committed(self, extra):
-        (self.root / "forgemyspec-board.yaml").write_text(BOARD + extra)
+        self._board(BOARD + extra)
         (self.root / "lib").mkdir()
         (self.root / "lib" / "a.py").write_text("1\n2\n3\n4\n")
         (self.root / "lib" / "b.py").write_text("1\n2\n3\n4\n")
@@ -424,7 +438,7 @@ class BoardTests(unittest.TestCase):
 
     def test_blast_leaves_the_board_file_out_and_shows_whole_a_module_that_just_fits(self):
         self._committed("")
-        with open(self.root / "forgemyspec-board.yaml", "a") as handle:
+        with open(self.root / "forgemyspec-bundle" / "R1" / "spec.yaml", "a") as handle:
             handle.write("# note\n")
         self.assertEqual(board.blast(self.root), "")                    # the board is not code being changed
         fits = self.root / ("k" * 39)
@@ -433,8 +447,110 @@ class BoardTests(unittest.TestCase):
         lines = board.blast(self.root).splitlines()
         self.assertEqual(lines[:2], ["BLAST · 1 arquivo · 1 módulo", "k" * 39 + " 100%"])
 
+    def _spec(self, rid, text):
+        folder = self.root / "forgemyspec-bundle" / rid
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "spec.yaml").write_text(text)
+
+    def test_the_board_shows_what_the_spec_yaml_of_the_requirement_says(self):
+        self._spec("R4", 'title: Fechar pedido\nstatus: doing\nrequest: fecha o pedido com cupom\n'
+                         'success_criteria:\n- cupom aplicado\n- {text: total fecha, check: "cmd: true"}\n')
+        r = board.load(self.root)[-1]
+        self.assertEqual((r["id"], r["title"], r["quote"], r["status"]),
+                         ("R4", "Fechar pedido", "fecha o pedido com cupom", "doing"))
+        self.assertEqual(r["steps"], [{"do": "cupom aplicado"}, {"do": "total fecha", "check": "cmd: true"}])
+        screen = board.detail(self.root, "R4")
+        self.assertTrue(screen.startswith("FECHAR PEDIDO"))
+        self.assertIn("você disse: fecha o pedido com cupom", screen)
+        self.assertIn(" · cupom aplicado", screen)
+
+    def test_a_success_criterion_with_a_check_is_a_step_with_the_same_check(self):
+        self._spec("R4", 'title: Fechar pedido\nstatus: doing\nsuccess_criteria:\n'
+                         '- {do: passa, check: "cmd: true"}\n- {do: falha, check: "cmd: false"}\n')
+        self.assertEqual(board.verify(self.root, "R4"), [("R4", "cmd: true", True), ("R4", "cmd: false", False)])
+        self.assertIn(" ✔ passa\n ✗ falha", board.detail(self.root, "R4"))
+
+    def test_only_the_spec_yaml_counts_and_the_old_board_file_is_not_read(self):
+        self._spec("R4", "title: Antes\nstatus: open\n")
+        (self.root / "forgemyspec-board.yaml").write_text(
+            "- id: R4\n  title: Do arquivo velho\n  status: open\n- id: R9\n  title: Outro velho\n  status: open\n")
+        self.assertEqual([(r["id"], r["title"]) for r in board.load(self.root)][2:], [("R4", "Antes")])
+        self._spec("R4", "title: Depois\nstatus: open\n")                 # the title changes in the spec.yaml only
+        self.assertTrue(board.detail(self.root, "R4").startswith("DEPOIS"))
+        self.assertNotIn("velho", board.render(self.root, full=True).lower())
+
+    def test_a_requirement_without_a_spec_yaml_gets_no_code(self):
+        write = lambda path: board.hook_pre({"cwd": str(self.root), "tool_name": "Write",  # noqa: E731
+                                             "tool_input": {"file_path": path}})
+        board.start(self.root, "R9")                                        # there is no R9/spec.yaml
+        self.assertEqual(board.in_focus(self.root)["id"], "R9")
+        denied = write(str(self.root / "code.py"))["hookSpecificOutput"]
+        self.assertEqual(denied["permissionDecision"], "deny")
+        self.assertIn("forgemyspec-bundle/R9/spec.yaml", denied["permissionDecisionReason"])
+        self.assertEqual(write(str(self.root / "forgemyspec-bundle" / "R9" / "spec.yaml")), {})   # the spec can be written
+        self._spec("R9", "title: Agora tem spec\nstatus: open\n")
+        board.start(self.root, "R9")
+        self.assertEqual(write(str(self.root / "code.py")), {})
+
+    def test_status_and_focus_are_kept_in_the_spec_yaml(self):
+        text = lambda rid: (self.root / "forgemyspec-bundle" / rid / "spec.yaml").read_text()  # noqa: E731
+        self.assertEqual(board.in_focus(self.root), {})
+        board.start(self.root, "R1")
+        self.assertTrue(text("R1").endswith("focus: true\n"))
+        self.assertNotIn("focus", text("R2"))
+        board.start(self.root, "R2")
+        self.assertNotIn("focus", text("R1"))
+        self.assertEqual(text("R2").count("focus: true\n"), 1)
+        self.assertEqual(board.in_focus(self.root)["id"], "R2")
+        self._spec("R2", text("R2").replace("status: done", "status: blocked").replace("focus: true\n", ""))
+        self.assertEqual(board.in_focus(self.root), {})                     # the mark left the file: nothing in focus
+        self.assertEqual(board.load(self.root)[1]["status"], "blocked")
+
+    def test_migrate_turns_the_old_board_file_into_one_spec_per_requirement_and_removes_it(self):
+        shutil.rmtree(self.root / "forgemyspec-bundle")
+        self.assertFalse(board.has_board(self.root))
+        self._spec("R2", "title: Já tinha spec\nstatus: open\n")
+        (self.root / "forgemyspec-board.yaml").write_text(BOARD)
+        self.assertEqual(board.migrate(self.root), 1)
+        self.assertFalse((self.root / "forgemyspec-board.yaml").exists())
+        loaded = board.load(self.root)
+        self.assertEqual([(r["id"], r["title"]) for r in loaded], [("R1", "First requirement"), ("R2", "Já tinha spec")])
+        self.assertEqual((loaded[0]["quote"], loaded[0]["status"]), ("the user's words", "doing"))
+        self.assertEqual(loaded[0]["steps"][0], {"do": "passing check", "check": "cmd: true"})
+        self.assertEqual(len(loaded[0]["steps"]), 4)
+        self.assertEqual(board.migrate(self.root), 0)
+
+    def test_requirements_come_in_the_order_of_their_number_and_a_new_one_gets_the_next(self):
+        self._spec("R10", "title: Dez\nstatus: open\n")
+        self._spec("R3", "title: Três\nstatus: open\n")
+        (self.root / "forgemyspec-bundle" / "Rascunho").mkdir()
+        (self.root / "forgemyspec-bundle" / "R7").mkdir()                   # a folder without spec.yaml is no requirement
+        self.assertEqual([r["id"] for r in board.load(self.root)], ["R1", "R2", "R3", "R10"])
+        self.assertEqual(board.add(self.root, "Novo", "pedido novo"), "R11")
+        spec = (self.root / "forgemyspec-bundle" / "R11" / "spec.yaml").read_text()
+        self.assertEqual(spec, 'name: "Novo"\nstatus: open\ntitle: "Novo"\nrequest: "pedido novo"\nsuccess_criteria: []\n')
+
+    def test_spec_files_are_written_whole_in_folders_new_or_already_there(self):
+        bundle = self.root / "forgemyspec-bundle"
+        shutil.rmtree(bundle)
+        (self.root / "forgemyspec-board.yaml").write_text("- id: R1\n  title: Único\n  status: open\n")
+        self.assertEqual(board.migrate(self.root), 1)                       # no bundle folder yet
+        (bundle / "R2").mkdir()                                             # the folder of the next one is there
+        self.assertEqual(board.add(self.root, "Opção", "não é só ação"), "R2")
+        self.assertEqual((bundle / "R2" / "spec.yaml").read_text(),
+                         'name: "Opção"\nstatus: open\ntitle: "Opção"\nrequest: "não é só ação"\nsuccess_criteria: []\n')
+        (bundle / "R3").mkdir()
+        (self.root / "forgemyspec-board.yaml").write_text("- id: R3\n  title: Três\n  status: open\n")
+        self.assertEqual(board.migrate(self.root), 1)                       # an empty folder does not stop it
+        (bundle / "R1" / "spec.yaml").write_text("")
+        board.start(self.root, "R1")
+        self.assertEqual((bundle / "R1" / "spec.yaml").read_text(), "focus: true\n")
+        (bundle / "R3" / "spec.yaml").write_text("title: Três")              # no line break at the end
+        board.start(self.root, "R3")
+        self.assertEqual((bundle / "R3" / "spec.yaml").read_text(), "title: Três\nfocus: true\n")
+
     def _model(self, body, more=""):
-        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+        self._board(BOARD + """
 - id: R5
   status: open
   name: Caso
@@ -525,7 +641,7 @@ class BoardTests(unittest.TestCase):
         self.assertIn(" leitor, rascunho → não", sim["lines"])
 
     def test_a_form_without_a_model_cannot_be_approved_by_a_plain_yes(self):
-        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+        self._board(BOARD + """
 - id: R5
   status: open
   name: Sem modelo
@@ -545,7 +661,7 @@ class BoardTests(unittest.TestCase):
         denied = write(str(self.root / "code.py"))["hookSpecificOutput"]
         self.assertEqual(denied["permissionDecision"], "deny")
         self.assertIn("Coupon (R3)", denied["permissionDecisionReason"])
-        self.assertEqual(write(str(self.root / "forgemyspec-board.yaml")), {})     # the requirement can still be written
+        self.assertEqual(write(str(self.root / "forgemyspec-bundle" / "R6" / "spec.yaml")), {})     # the requirement can still be written
         self.assertEqual(write("/tmp/elsewhere.txt"), {})                          # outside the project
         board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R3 " + board.intake_hash(r)})
         self.assertEqual(write(str(self.root / "code.py")), {})
@@ -578,7 +694,7 @@ class BoardTests(unittest.TestCase):
         (self.root / "src" / "calc.py").write_text("def keep(value):\n    return value > 10\n")
         (self.root / "tests" / "test_calc.py").write_text(
             "import unittest\nfrom calc import keep\n\n\nclass T(unittest.TestCase):\n" + test_body)
-        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+        self._board(BOARD + """
 - id: R7
   status: done
   name: Acima de dez
@@ -640,7 +756,7 @@ class BoardTests(unittest.TestCase):
         (self.root / "dafny").mkdir(exist_ok=True)
         text = self.DFY.replace("BODY", body)
         (self.root / "dafny" / "keep.dfy").write_text(text.replace("value > 10\n{", ensures + "\n{") if ensures else text)
-        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+        self._board(BOARD + """
 - id: R7
   status: STATUS
   name: Acima de dez
