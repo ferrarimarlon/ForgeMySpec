@@ -34,3 +34,9 @@ examples:
 - {given: requisito sem nenhum check, then: "diz 'sem teste' em vez de PASSOU"}
 - {given: checks demorados, then: a barra anda a cada check terminado}
 - {given: resposta com teste, then: "uma caixa só - a do teste, com a contagem do board na última linha"}
+model:
+  inputs: [caixinha de um requisito]
+  steps:
+  - {step: VOCÊ DISPARA O TESTE, needs: 1, takes: [caixinha de um requisito], gives: pedido de teste}
+  - {step: CLAUDE RODA OS CHECKS, needs: 1, takes: [pedido de teste], gives: resultados}
+  - {step: TELA NO CHAT, needs: 1, takes: [resultados]}

@@ -59,3 +59,7 @@ examples:
 - {given: board, then: "primeiro AGORA, depois o que falta você aprovar, depois o resto; a contagem vai para a última linha"}
 - {given: board, then: a frase de aprovar aparece só no requisito de AGORA}
 - {given: qualquer tela, then: nenhuma linha passa de 44 caracteres}
+model:
+  inputs: [requisito]
+  steps:
+  - {step: NOVO FORMULÁRIO, needs: 1, takes: [requisito]}

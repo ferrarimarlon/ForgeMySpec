@@ -36,3 +36,9 @@ examples:
 - {given: "Um arquivo mudado não pertence a nenhum requisito", then: "ele aparece como sem especificação"}
 - {given: "Um arquivo mudado pertence a um requisito ainda não aprovado", then: "ele aparece como especificação não aprovada"}
 - {given: "O blast termina", then: "uma linha de resumo diz quanto da mudança total está firmado e quanto está sem especificação"}
+model:
+  inputs: [arquivos mudados, requisitos do board]
+  steps:
+  - {step: AGRUPAR POR MÓDULO, needs: 1, takes: [arquivos mudados], gives: árvore por módulo}
+  - {step: LIGAR AO REQUISITO, needs: 2, takes: [árvore por módulo, requisitos do board], gives: árvore com quem firma}
+  - {step: TELA NO CHAT, needs: 1, takes: [árvore com quem firma]}

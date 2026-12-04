@@ -33,3 +33,10 @@ examples:
 - {given: primeiro pedido que vira requisito, then: board criado na raiz do projeto}
 - {given: projeto sem pasta src do ForgeMySpec, then: board roda pelo código do plugin}
 - {given: este repositório, then: continua funcionando igual a hoje}
+model:
+  inputs: [outro projeto]
+  steps:
+  - {step: INSTALAR, needs: 1, takes: [outro projeto], gives: projeto com o plugin}
+  - {step: PLUGIN TRAZ, needs: 1, takes: [projeto com o plugin], gives: skills e hooks}
+  - {step: PRIMEIRO PEDIDO, needs: 1, takes: [skills e hooks], gives: spec do requisito}
+  - {step: RESPOSTAS, needs: 1, takes: [spec do requisito]}
