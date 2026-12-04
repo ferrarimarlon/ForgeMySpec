@@ -836,6 +836,29 @@ PRE_DENY = ("{name} ({rid}) is in focus and {state}. No code before the user app
             "(`{command} intake {rid}`) and wait for the user's own approval.")
 
 
+def _snapshot(root: Path) -> Dict[str, str]:
+    out = {}
+    for name in _git(root, "ls-files", "-co", "--exclude-standard").splitlines():
+        if name == str(BOARD_FILE) or name.startswith(str(STATE_DIR)):
+            continue
+        try:
+            out[name] = hashlib.sha256((root / name).read_bytes()).hexdigest()
+        except OSError:
+            out[name] = "gone"
+    return out
+
+
+def mark(root: Path) -> None:
+    """Records every file but the board, before the specification agent starts."""
+    (state_dir(root) / "mark.json").write_text(json.dumps(_snapshot(root)))
+
+
+def since_mark(root: Path) -> List[str]:
+    """Files other than the board that were created, changed or removed since `mark`: the agent may touch none."""
+    before, now = _read_json(state_dir(root) / "mark.json") or {}, _snapshot(root)
+    return sorted(name for name in set(before) | set(now) if before.get(name) != now.get(name))
+
+
 def hook_pre(event: Dict[str, Any]) -> Dict[str, Any]:
     """PreToolUse hook on the file-writing tools: while the requirement in focus is not approved by the user,
     writing code is denied. The board file itself and files outside the project stay writable."""
@@ -1062,6 +1085,15 @@ def main(argv: List[str]) -> int:
         r = next((x for x in load(root) if str(x["id"]).lower() == argv[1].lower()), None)
         print("\n".join(simulation(root, r)["lines"]) if r else f"Não existe {argv[1]} no board.")
         return 0
+    if argv[:1] == ["mark"]:
+        mark(root)
+        print("marcado")
+        return 0
+    if argv[:1] == ["since-mark"]:
+        touched = since_mark(root)
+        print("\n".join(["CÓDIGO TOCADO · " + str(len(touched))] + [" " + t for t in touched]) if touched
+              else "só o board mudou")
+        return 1 if touched else 0
     if argv[:1] == ["blast"]:
         print(blast(root) or "BLAST · nada mudou")
         return 0

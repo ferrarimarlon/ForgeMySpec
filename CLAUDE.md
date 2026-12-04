@@ -36,6 +36,10 @@ text. One box per reply: the form, or the test box (`board test R<n>`, fired by 
 board, never two. Explain only when the user asks ("abre R<n>" → `python3 -m forgemyspec.board R<n>`; "board completo" →
 `python3 -m forgemyspec.board full`). See `/forgemyspec-board`.
 
+A request that changes behaviour goes through `/forgemyspec-spec`: a dedicated agent writes the requirements (flow,
+cases, model for the constraint simulator) and touches nothing else; the forms are shown here. Conversation,
+questions and lookups are answered directly, with no form.
+
 ## Amend Workflow
 
 Use `/forgemyspec-amend` when implementation reveals something the spec got wrong — a failed assumption, a missing constraint, a scope change. The rule:

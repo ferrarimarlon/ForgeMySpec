@@ -171,7 +171,15 @@
     fixed: {código antes da aprovação: o hook bloqueia}
 - id: R14
   name: Skill de especificação
-  status: open
+  status: doing
+  files: ["plugins/forgemyspec/skills/forgemyspec-spec/*", "plugins/forgemyspec/agents/forgemyspec-spec.md", ".claude/skills/forgemyspec-spec", ".claude/agents/forgemyspec-spec.md"]
+  steps:
+  - do: skill de especificação e agente dedicado vão junto no plugin
+    check: 'test: test_board.BoardTests.test_the_spec_skill_and_its_agent_ship_with_the_plugin'
+  - do: o harness acusa se o agente mexeu em qualquer coisa além do board
+    check: 'test: test_board.BoardTests.test_the_spec_agent_may_change_the_board_and_nothing_else'
+  - {do: "conversa não vira requisito; pedido vira (depende do julgamento do Claude)", ok: true}
+  - {do: rodar a skill de verdade num pedido novo, do começo ao fim}
   title: Especificação como skill acionável, com agente dedicado
   quote: E aí você vai colocar isso como uma skill acionável. Coisas que a gente vai conversar fica separado. Coisas que ativarão a especificação vai bater nisso e um agente vai ficar focado nisso.
   flow:

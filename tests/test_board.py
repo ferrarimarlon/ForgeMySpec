@@ -504,6 +504,24 @@ class BoardTests(unittest.TestCase):
         self._with_examples(then="closes at 70")                                   # changed after approval
         self.assertEqual(write("code.py")["hookSpecificOutput"]["permissionDecision"], "deny")
 
+    def test_the_spec_agent_may_change_the_board_and_nothing_else(self):
+        board.mark(self.root)
+        board.add(self.root, "Novo", "pedido novo")
+        self.assertEqual(board.since_mark(self.root), [])
+        (self.root / "code.py").write_text("x = 9\n")
+        (self.root / "extra.py").write_text("y = 1\n")
+        self.assertEqual(board.since_mark(self.root), ["code.py", "extra.py"])
+
+    def test_the_spec_skill_and_its_agent_ship_with_the_plugin(self):
+        plugin = Path(__file__).resolve().parents[1] / "plugins/forgemyspec"
+        agent = (plugin / "agents/forgemyspec-spec.md").read_text()
+        self.assertIn("tools: Read, Edit, Bash", agent)          # no Write, no notebook, no sub-agents
+        self.assertIn("simula R<n>", agent)
+        skill = (plugin / "skills/forgemyspec-spec/SKILL.md").read_text()
+        for step in ("mark", "subagent_type: forgemyspec-spec", "since-mark", "intake R<n>"):
+            self.assertIn(step, skill)
+        self.assertIn("Do not use for conversation", skill)
+
 
 if __name__ == "__main__":
     unittest.main()
