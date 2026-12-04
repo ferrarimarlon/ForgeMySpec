@@ -514,7 +514,7 @@
   quote: "eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o resultado vai ser escrito no arquivo txt."
   steps: []
   flow:
-  - {in: ["set A", "set B"]}
+  - {in: ["set A", "set B", "set C (terceiro parâmetro)"]}
   - step: UNION
     shows: ["union das duas sets: A ∪ B"]
   - step: JOIN
@@ -524,16 +524,17 @@
   - step: TXT
     shows: ["o resultado do select é escrito no arquivo txt"]
   examples:
+  - {given: "union = {1, 12, 30} e C = {12, 30, 99}", then: "terceira set = {12, 30}"}
   - {given: "A={1, 12} e B={12, 30}", then: "union = {1, 12, 30}"}
   - {given: "o select recebe {5, 10, 11, 20}", then: "a quarta set fica {11, 20}"}
   - {given: "o select recebe o valor 10", then: "10 fica de fora: não é maior do que 10"}
   - {given: "a quarta set é {11, 20}", then: "o arquivo txt traz 11 e 20"}
   - {given: "nenhum valor maior do que 10", then: "a quarta set fica vazia e o txt sai vazio"}
   model:
-    inputs: [A, B]
+    inputs: [A, B, C]
     steps:
     - {step: UNION, needs: 2, takes: [A, B], gives: U}
-    - {step: JOIN, needs: 2, takes: [U], gives: T, ask: "join do resultado do union com quem? o pedido só traz duas sets"}
+    - {step: JOIN, needs: 2, takes: [U, C], gives: T}
     - {step: SELECT, needs: 1, takes: [T], gives: Q}
     - {step: TXT, needs: 1, takes: [Q], gives: arquivo txt}
     terms:
@@ -543,6 +544,7 @@
     - {when: {valor: maior que 10}, then: {entra na quarta set: sim}, text: "valor maior do que 10 entra no select", from: "caso 2"}
     - {when: {valor: [menor que 10, igual a 10]}, then: {entra na quarta set: não}, text: "valor que não é maior do que 10 fica de fora", from: "caso 3"}
     assumed:
+      join: interseção do union com C, o terceiro parâmetro (você disse antes nesta conversa)
       forma: "uma função Python com as duas sets e o caminho do txt como parâmetros"
       tipo: "set do próprio Python, valores numéricos"
       caminho do txt: "parâmetro da função"
