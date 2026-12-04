@@ -407,3 +407,44 @@
   - {given: requisito sem nenhum check, then: "diz 'sem teste' em vez de PASSOU"}
   - {given: checks demorados, then: a barra anda a cada check terminado}
   - {given: resposta com teste, then: "uma caixa só - a do teste, com a contagem do board na última linha"}
+- id: R22
+  name: Simulador de restrições
+  status: open
+  title: A constraint solver in the harness runs on every requirement before the form - finds missing inputs, conflicts and what is still free
+  quote: Só se antes de qualquer coisa você construísse um mecanismo de simulador de restrições em harness. Você teria pego o exemplo de union e depois join, faltando uma terceira lista. À medida que a gente vai pedindo, os pedidos entram em conflito, e aí dá pra ver quais são os limitantes. Um harness estilo o que resolve o sudoku, para problemas bem intrincados.
+  flow:
+  - {in: ["o pedido, escrito como passos", "cada passo: o que precisa e o que entrega", "regras dos outros requisitos"]}
+  - step: RESOLVER (como sudoku)
+    shows: ["propaga as regras e testa as combinações", "até fechar, travar ou sobrar opção"]
+  - step: FALTA ENTRADA
+    shows:
+    - "SIMULADOR · Sets para txt"
+    - " ① UNION   precisa 2 · tem 2  ✔"
+    - " ② JOIN    precisa 2 · tem 1  ✗"
+    - "    falta: join com quem?"
+    - " ③ SELECT  precisa 1 · tem 1  ✔"
+    - " ④ TXT     precisa 1 · tem 1  ✔"
+    - "TRAVADO · falta 1 entrada"
+  - step: CONFLITO
+    shows:
+    - "CONFLITO · não existe saída"
+    - " R16 só valores maiores que 10"
+    - " R23 a saída tem que ter o 5"
+    - "limitantes: R16 caso 3 · R23 caso 1"
+  - step: SOBRA OPÇÃO
+    shows:
+    - "ABERTO · 4 saídas possíveis"
+    - "pergunta que mais decide:"
+    - " a saída é ordenada?  (4 → 2)"
+  - step: FECHOU
+    shows:
+    - "FECHOU · 1 saída possível"
+    - " A={1,5,12} B={5,20,30} C={5,12,20,99}"
+    - " txt: 12, 20"
+  examples:
+  - {given: passo que precisa de 2 entradas e só recebe 1, then: "o simulador abre o buraco sozinho e trava a aprovação"}
+  - {given: dois requisitos que não podem valer juntos, then: "CONFLITO, com o caso limitante de cada lado"}
+  - {given: pedido que admite mais de uma saída, then: "mostra quantas e a pergunta que mais reduz as opções"}
+  - {given: tudo fecha em uma saída, then: "mostra essa saída concreta, que vira caso do formulário"}
+  - {given: qualquer requisito novo, then: "o simulador roda antes do formulário; travado ou em conflito não dá para aprovar"}
+  - {given: o pedido do union e join de antes, then: "TRAVADO no JOIN, sem eu perguntar nada torto"}
