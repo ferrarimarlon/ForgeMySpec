@@ -1,78 +1,91 @@
-version: "0.1"
-title: Set transform - intersection of two sets, values above 10, written to a txt file
+version: "0.2"
+title: Sets para txt - union of two sets, join with a third, values above 10, written to a txt file
 objective: >-
-  Provide a Python function transform(a, b, path) that puts the intersection of the sets a and b in a third set,
-  selects into a fourth set only the values greater than 10, and writes the fourth set to a txt file.
+  Provide a Python function transform(a, b, c, path) that (1) makes the union of the sets a and b, (2) joins the
+  union with the third parameter c by intersection into a third set, (3) selects into a fourth set only the values
+  greater than 10, and (4) writes the fourth set to a txt file.
 execution_mode: critical
 context:
   system: >-
     ForgeMySpec repository, Python 3.9 standard library. The function lives in examples/set_transform/transform.py
     and its tests in tests/test_set_transform.py, run with unittest.
   assumptions:
-    - The values in both sets are integers.
-    - The user chose intersection for the word "join" in the prompt (board R16, question a).
-    - The two sets arrive as function arguments (board R16, question b).
-    - The txt file holds one value per line in ascending order (board R16, question c).
+    - The values in the three sets are integers.
+    - The join of step 2 is an intersection, and its second side is the third function parameter c (user, board R16).
+    - The txt file holds one value per line in ascending order.
 constraints:
+  - Keep the four steps in the order of the user's prompt - union, join, select, write.
   - Use only the Python standard library.
   - Keep the comparison strict - the value 10 is excluded from the fourth set.
-  - Leave the input sets unmodified.
+  - Leave the three input sets unmodified.
   - Limit the change to examples/set_transform/transform.py and tests/test_set_transform.py.
 success_criteria:
-  - transform({1, 5, 12, 20}, {5, 12, 20, 30}, path) returns the third set {5, 12, 20}.
-  - The value 1, present only in a, and the value 30, present only in b, are absent from the third set.
-  - A third set {5, 12, 20} gives the fourth set {12, 20}.
+  - With a = {1, 5, 12} and b = {5, 20, 30}, the union is {1, 5, 12, 20, 30}.
+  - With that union and c = {5, 12, 20, 99}, the third set is {5, 12, 20}.
+  - The values 1 and 30, present in the union and absent from c, are absent from the third set.
+  - The value 99, present only in c, is absent from the third set.
+  - The third set {5, 12, 20} gives the fourth set {12, 20}.
   - A third set containing 10 and 11 gives the fourth set {11}.
+  - The fourth set {12, 20} gives a txt file whose content is exactly "12\n20\n".
   - When the third set has zero values above 10, the txt file exists and has zero bytes.
-  - A fourth set {12, 20} gives a txt file whose content is exactly "12\n20\n".
 hypotheses:
   - id: h1
-    description: The set operator & on set(a) and set(b) yields exactly the values present in both inputs.
+    description: The set operator | on set(a) and set(b) yields every value of both inputs exactly once.
     confidence: 0.99
   - id: h2
-    description: A set comprehension with the condition value > 10 keeps 11 and drops 10.
+    description: The set operator & between the union and set(c) yields exactly the union values also present in c.
     confidence: 0.99
   - id: h3
-    description: Writing sorted(fourth) joined with a newline after each value produces one value per line in ascending order and a zero-byte file for an empty set.
+    description: A set comprehension with the condition value > 10 keeps 11 and drops 10.
+    confidence: 0.99
+  - id: h4
+    description: Writing sorted(fourth) with a newline after each value produces one value per line in ascending order and a zero-byte file for an empty set.
     confidence: 0.95
 required_evidence:
-  - Output of python3 -m unittest tests/test_set_transform.py showing 6 tests passed, one per approved example.
-  - Content of the txt file produced by transform({1, 5, 12, 20}, {5, 12, 20, 30}, path), showing the lines 12 and 20.
-  - Board R16 intake showing the status "approved by you" for the six examples (hash 18e096).
+  - Output of python3 -m unittest tests/test_set_transform.py showing 9 tests passed, four for the flow steps and five for the approved examples.
+  - Content of the txt file produced by transform({1, 5, 12}, {5, 20, 30}, {5, 12, 20, 99}, path), showing the lines 12 and 20.
+  - Board R16 intake showing the status "approved by you" for the flow and the examples (hash 4f375a).
 actions:
   - id: a1
-    description: Implement the third set as set(a) & set(b) in transform() of examples/set_transform/transform.py.
+    description: Implement step 1 in transform() of examples/set_transform/transform.py as union = set(a) | set(b).
     type: implement
     requires_confirmation: false
     supports: [h1]
   - id: a2
-    description: Implement the fourth set as the values of the third set that satisfy value > 10.
+    description: Implement step 2 as third = union & set(c), with c as the third function parameter.
     type: implement
     requires_confirmation: false
     supports: [h2]
   - id: a3
-    description: Write the fourth set to the txt path, one value per line in ascending order, creating a zero-byte file for an empty set.
+    description: Implement step 3 as the fourth set holding the values of the third set that satisfy value > 10.
     type: implement
     requires_confirmation: false
     supports: [h3]
   - id: a4
-    description: Run the six unittest cases of tests/test_set_transform.py, one per approved example, and record the output.
+    description: Implement step 4 by writing the fourth set to the txt path, one value per line in ascending order, with a zero-byte file for an empty set.
+    type: implement
+    requires_confirmation: false
+    supports: [h4]
+  - id: a5
+    description: Run the nine unittest cases of tests/test_set_transform.py and record the output.
     type: validate
     requires_confirmation: false
-    supports: [h1, h2, h3]
+    supports: [h1, h2, h3, h4]
 decision_rules:
-  - If an approved example and the code disagree, the example wins; fix the code.
-  - If an example itself looks wrong, stop and ask the user to approve a corrected example before changing code.
+  - If the approved flow or an approved example and the code disagree, the approved text wins; fix the code.
+  - If a step of the user's prompt is absent from the flow, stop and show the flow to the user before changing code.
   - If the inputs hold non-integer values, stop and ask the user how to compare them with 10.
 metadata:
   source_prompt: >-
     Eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como
     join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o
-    resultado vai ser escrito no arquivo txt.
-  generator: Claude (authored directly), from board requirement R16 approved by the user (aprovo R16 18e096)
+    resultado vai ser escrito no arquivo txt. (Ajuste do usuário - vai existir um terceiro parâmetro nessa função,
+    que é o do intersection.)
+  generator: Claude (authored directly), from board requirement R16 approved by the user (aprovo R16 4f375a)
   scope_contract:
     must_include:
-      - third set is the intersection of the two input sets
+      - step 1 is the union of the two input sets
+      - step 2 is the intersection of the union with the third parameter
       - fourth set keeps only values greater than 10
       - the value 10 is excluded
       - txt file with one value per line in ascending order
