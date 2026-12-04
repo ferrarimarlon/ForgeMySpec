@@ -425,12 +425,19 @@
     - " ③ SELECT  precisa 1 · tem 1  ✔"
     - " ④ TXT     precisa 1 · tem 1  ✔"
     - "TRAVADO · falta 1 entrada"
-  - step: CONFLITO
+  - step: CONFLITO (regra de negócio)
     shows:
-    - "CONFLITO · não existe saída"
-    - " R16 só valores maiores que 10"
-    - " R23 a saída tem que ter o 5"
-    - "limitantes: R16 caso 3 · R23 caso 1"
+    - "CONFLITO · pedido VIP de R$ 800"
+    - " R7 acima de R$ 500 o gerente aprova"
+    - " R9 cliente VIP é aprovado na hora"
+    - "os dois valem ao mesmo tempo:"
+    - " espera o gerente ou sai na hora?"
+    - "limitantes: R7 caso 2 · R9 caso 1"
+  - step: TERMO SEM DEFINIÇÃO
+    shows:
+    - "TRAVADO · desconto para cliente antigo"
+    - " antigo não está definido em lugar"
+    - " nenhum: quanto tempo? quantas compras?"
   - step: SOBRA OPÇÃO
     shows:
     - "ABERTO · 4 saídas possíveis"
@@ -443,7 +450,9 @@
     - " txt: 12, 20"
   examples:
   - {given: passo que precisa de 2 entradas e só recebe 1, then: "o simulador abre o buraco sozinho e trava a aprovação"}
-  - {given: dois requisitos que não podem valer juntos, then: "CONFLITO, com o caso limitante de cada lado"}
+  - {given: duas regras de negócio que valem para o mesmo caso com resultados diferentes, then: "CONFLITO, com um caso concreto onde batem e o limitante de cada lado"}
+  - {given: regra que usa um termo que nenhum requisito define, then: "TRAVADO, apontando o termo"}
+  - {given: "regras sem número nenhum (status, papel, permissão, prazo)", then: "resolve igual: os valores são categorias, não contas"}
   - {given: pedido que admite mais de uma saída, then: "mostra quantas e a pergunta que mais reduz as opções"}
   - {given: tudo fecha em uma saída, then: "mostra essa saída concreta, que vira caso do formulário"}
   - {given: qualquer requisito novo, then: "o simulador roda antes do formulário; travado ou em conflito não dá para aprovar"}
