@@ -509,10 +509,23 @@
   - {given: o pedido do union e join de antes, then: "TRAVADO no JOIN, sem eu perguntar nada torto"}
 - id: R23
   name: "Union, join e select em txt"
-  status: open
+  status: done
   title: "Union, join e select em txt"
   quote: "eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o resultado vai ser escrito no arquivo txt."
-  steps: []
+  files: ["examples/set_transform/*", "tests/test_set_transform.py"]
+  steps:
+  - do: union tem tudo de A e de B
+    check: 'test: test_set_transform.SetTransformTests.test_flow_1_union_holds_everything_from_a_and_b'
+  - do: terceira set é o union em interseção com C
+    check: 'test: test_set_transform.SetTransformTests.test_flow_2_third_set_is_the_union_intersected_with_c'
+  - do: quarta set fica só com os maiores que 10
+    check: 'test: test_set_transform.SetTransformTests.test_flow_3_fourth_set_keeps_values_above_10'
+  - do: o valor 10 fica de fora
+    check: 'test: test_set_transform.SetTransformTests.test_example_4_the_value_10_stays_out_of_the_fourth_set'
+  - do: txt com um valor por linha, em ordem crescente
+    check: 'test: test_set_transform.SetTransformTests.test_flow_4_txt_has_one_value_per_line_ascending'
+  - do: nada maior que 10 dá txt vazio
+    check: 'test: test_set_transform.SetTransformTests.test_example_5_nothing_above_10_gives_an_empty_file'
   flow:
   - {in: ["set A", "set B", "set C (terceiro parâmetro)"]}
   - step: UNION
