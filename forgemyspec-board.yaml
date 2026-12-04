@@ -357,3 +357,36 @@
   - {given: board, then: "primeiro AGORA, depois o que falta você aprovar, depois o resto; a contagem vai para a última linha"}
   - {given: board, then: a frase de aprovar aparece só no requisito de AGORA}
   - {given: qualquer tela, then: nenhuma linha passa de 44 caracteres}
+- id: R21
+  name: Rodar o teste pela caixinha
+  status: open
+  title: From the box the user fires the requirement's test and sees a progress bar and pass or fail
+  quote: Se nessa caixinha eu pudesse interagir clicando num link onde você rodasse o teste do requisito na lata. E aí já me desse ali uma progress bar do que estaria acontecendo. E se o teste falha, o passa.
+  flow:
+  - {in: ["caixinha de um requisito (R18)"]}
+  - step: VOCÊ DISPARA O TESTE
+    shows: ["como: ???"]
+  - step: CLAUDE RODA OS CHECKS DO R18
+    shows: ["um por um, na hora"]
+  - step: TELA NO CHAT
+    shows:
+    - "TESTE · Instalar em outro projeto (R18)"
+    - "▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░  4 de 5"
+    - " ✔ plugin traz os 2 hooks"
+    - " ✔ roda sem a pasta src"
+    - " ✔ primeiro pedido cria o board"
+    - " ✔ projeto sem board fica quieto"
+    - " ✗ manifesto válido"
+    - "   erro: linha que falhou"
+    - "FALHOU · 1 de 5"
+  questions:
+  - ask: Link dentro da caixinha não é clicável (ela é texto). Como você dispara?
+    options:
+    - "botão de toque: a caixinha vem com um botão 'Testar R18' logo abaixo"
+    - "digitar: testa R18"
+    - os dois
+  examples:
+  - {given: todos os checks passam, then: "barra cheia e PASSOU · 5 de 5"}
+  - {given: um check falha, then: "✗ no check, a linha do erro, e FALHOU · 1 de 5"}
+  - {given: requisito sem nenhum check, then: "diz 'sem teste' em vez de PASSOU"}
+  - {given: checks demorados, then: a barra anda a cada check terminado}
