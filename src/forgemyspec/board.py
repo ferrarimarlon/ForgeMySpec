@@ -355,23 +355,22 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
     if focus:
         state = approvals.get(focus["id"])
         lines += ["", f"NOW {focus['id']}" + (f" · {APPROVAL_TEXT[state]}" if state else "")]
-        lines += _wrap(focus.get("title", ""), max_lines=2)
+        lines += _wrap(focus.get("title", ""))
         if focus.get("quote"):
-            lines += _wrap(focus["quote"], "you said: ", "  ", max_lines=3)
+            lines += [""] + _wrap(focus["quote"], "you said: ", "  ", max_lines=5)
         if focus.get("next"):
-            lines += _wrap(focus["next"], "next: ", "  ", max_lines=2)
+            lines += [""] + _wrap(focus["next"], "next: ", "  ")
         if state and state != "approved":
-            lines.append(f"reply: aprovo {focus['id']} {intake_hash(focus)}")
+            lines += ["", f"reply: aprovo {focus['id']} {intake_hash(focus)}"]
     for r in waiting:
-        lines += _wrap(r["waiting"], f"WAITING {r['id']} ", "  ", max_lines=2)
-    if active:
-        lines.append("")
-        for r in active:
-            state, failed = approvals.get(r["id"]), states_by_req[r["id"]].count("failed")
-            note = (APPROVAL_TEXT[state] if state and state != "approved"
-                    else f"{failed} check(s) failed" if failed else str(r.get("title", "")))
-            head = f"{ICON[r.get('status', 'open')]} {r['id']}{'!' if r.get('critical') is True else ''} {progress_of(r)}% "
-            lines.append(head + _short(note, NARROW - len(head) - 1))
+        lines += [""] + _wrap(r["waiting"], f"WAITING {r['id']} ", "  ")
+    for r in active:
+        state, failed = approvals.get(r["id"]), states_by_req[r["id"]].count("failed")
+        note = (APPROVAL_TEXT[state] if state and state != "approved"
+                else f"{failed} check(s) failed" if failed else "")
+        lines += ["", f"{ICON[r.get('status', 'open')]} {r['id']}{'!' if r.get('critical') is True else ''} · "
+                      f"{progress_of(r)}%" + (f" · {note}" if note else "")]
+        lines += _wrap(r.get("title", ""), "   ", "   ")
     if unverified:
         lines += [""] + _wrap(", ".join(str(i) for i in unverified), "done without a check: ", "  ")
     if changed:
