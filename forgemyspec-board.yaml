@@ -199,26 +199,17 @@
 - id: R16
   name: Sets para txt
   status: open
-  next: o union do pedido sumiu; o usuário explica as etapas e os exemplos são refeitos
-  title: Transformação em Python - interseção de duas sets, filtro maior que 10, saída em txt
+  title: Transformação em Python - union de duas sets, select maior que 10, saída em txt
   quote: Eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o resultado vai ser escrito no arquivo txt.
   critical: false
-  steps:
-  - {do: "example 1 - third set is the intersection", check: "test: test_set_transform.SetTransformTests.test_1_third_set_holds_only_what_is_in_both"}
-  - {do: "example 2 - values in only one set stay out", check: "test: test_set_transform.SetTransformTests.test_2_values_in_only_one_set_stay_out"}
-  - {do: "example 3 - fourth set keeps values above 10", check: "test: test_set_transform.SetTransformTests.test_3_fourth_set_keeps_values_above_10"}
-  - {do: "example 4 - the value 10 stays out", check: "test: test_set_transform.SetTransformTests.test_4_the_value_10_stays_out"}
-  - {do: "example 5 - nothing above 10 gives an empty file", check: "test: test_set_transform.SetTransformTests.test_5_nothing_above_10_gives_an_empty_file"}
-  - {do: "example 6 - txt has one value per line, ascending", check: "test: test_set_transform.SetTransformTests.test_6_txt_has_one_value_per_line_in_ascending_order"}
-  evidence: "examples/set_transform/transform.py; approved by the user's tap (aprovo R16 18e096)"
   questions:
-  - {ask: "Na terceira set, o que você quer dizer com join?", options: ["União", "Interseção"], answer: "Interseção: só os valores que estão nas duas sets"}
+  - {ask: "Etapa 2 - quantas sets você me entrega?", options: ["Duas sets", "Três sets"], answer: "Duas sets. A terceira é o resultado do union das duas"}
   - {ask: "De onde vêm as duas sets?", options: ["Argumento de função", "Fixas no código", "Dois arquivos txt"], answer: "Argumento de função"}
   - {ask: "Como os valores ficam no txt?", options: ["Um por linha", "Numa linha só"], answer: "Um por linha, em ordem crescente"}
   examples:
-  - {given: "A = {1, 5, 12, 20} e B = {5, 12, 20, 30}", then: "a terceira set fica {5, 12, 20}, só o que está nas duas"}
-  - {given: "O 1 só está em A e o 30 só está em B", then: "nenhum dos dois entra na terceira set"}
-  - {given: "A terceira set é {5, 12, 20}", then: "a quarta set fica {12, 20}"}
-  - {given: "A terceira set tem o valor 10", then: "o 10 fica de fora, só entra o que é maior que 10"}
-  - {given: "Nenhum valor em comum é maior que 10", then: "o arquivo txt é criado vazio"}
-  - {given: "A quarta set é {12, 20}", then: "o txt tem 12 e 20, um por linha, em ordem crescente"}
+  - {given: "Etapa 1 - union de A = {1, 5, 12} e B = {5, 20, 30}", then: "o resultado é {1, 5, 12, 20, 30}, com o 5 uma vez só"}
+  - {given: "Etapa 2 - o resultado do union", then: "vai para a terceira set, que fica {1, 5, 12, 20, 30}"}
+  - {given: "Etapa 3 - select na terceira set {1, 5, 12, 20, 30}", then: "a quarta set fica {12, 20, 30}"}
+  - {given: "Etapa 3 - a terceira set tem o valor 10", then: "o 10 fica de fora, só entra o que é maior que 10"}
+  - {given: "Etapa 4 - a quarta set é {12, 20, 30}", then: "o txt tem 12, 20 e 30, um por linha, em ordem crescente"}
+  - {given: "Etapa 4 - nenhum valor é maior que 10", then: "o arquivo txt é criado vazio"}
