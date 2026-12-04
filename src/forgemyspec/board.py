@@ -992,7 +992,7 @@ def edited(root: Path, reply: str) -> Optional[str]:
         return None
     reply = _same(reply)
     has = lambda kind: bool(saved.get(kind)) and _same(saved[kind]) in reply  # noqa: E731
-    if "CERTO?" in reply or "FALTA PREENCHER" in reply:
+    if any(mark in reply for mark in ("CERTO?", "FALTA PREENCHER", "FALTA RESOLVER", "FALTA O MODELO")):
         return None if has("form") else STOP_EDITED.format(what="form", command=COMMAND, arg=" intake R<n>")
     return None if has("board") or has("test") else STOP_EDITED.format(what="board", command=COMMAND, arg="")
 
