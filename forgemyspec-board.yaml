@@ -641,6 +641,9 @@
   - do: roda antes do formulário; sem modelo o formulário não tem como ser aprovado
     check: 'test: test_board.BoardTests.test_a_form_without_a_model_cannot_be_approved_by_a_plain_yes'
     case: 7
+  - do: regras que concordam não são conflito; sem saída é conflito; o limite exato ainda resolve
+    check: 'test: test_board.BoardTests.test_simulator_edges_rules_that_agree_no_way_out_and_the_size_it_takes_on'
+    case: [2, 5]
   - {do: "saída numérica concreta do exemplo das sets (txt 12, 20): o simulador não faz conta"}
   title: A constraint solver in the harness runs on every requirement before the form - finds missing inputs, conflicts and what is still free
   quote: Só se antes de qualquer coisa você construísse um mecanismo de simulador de restrições em harness. Você teria pego o exemplo de union e depois join, faltando uma terceira lista. À medida que a gente vai pedindo, os pedidos entram em conflito, e aí dá pra ver quais são os limitantes. Um harness estilo o que resolve o sudoku, para problemas bem intrincados.

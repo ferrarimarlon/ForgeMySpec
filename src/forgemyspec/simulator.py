@@ -38,6 +38,14 @@ def _values(spec: Any) -> List[Any]:
     return list(spec) if isinstance(spec, (list, tuple)) else [spec]
 
 
+def _too_many(domains: List[List[Any]]) -> bool:
+    """True when trying every combination of these values is more than the solver takes on."""
+    size = 1
+    for values in domains:
+        size *= max(len(values), 1)
+    return size > WORLD_LIMIT
+
+
 def _allowed(value: Any) -> List[Any]:
     return list(value) if isinstance(value, (list, tuple)) else [value]
 
@@ -131,10 +139,7 @@ def _chain_conflict(rules: List[Dict[str, Any]], domains: Dict[str, List[Any]],
                     free: List[str]) -> Optional[Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]]:
     """Tries every case, applying rules until nothing changes (one rule's result can trigger another): a term
     that ends with two values is a conflict no single pair shows."""
-    size = 1
-    for name in free:
-        size *= max(len(domains[name]), 1)
-    if size > WORLD_LIMIT:
+    if _too_many([domains[name] for name in free]):
         return None
     for combo in product(*(domains[name] for name in free)):
         world, source = dict(zip(free, combo)), {}
@@ -155,10 +160,7 @@ def _chain_conflict(rules: List[Dict[str, Any]], domains: Dict[str, List[Any]],
 
 def _outcomes(rules: List[Dict[str, Any]], domains: Dict[str, List[Any]], free: List[str], limit: int = 4) -> List[str]:
     lines = []
-    size = 1
-    for name in free:
-        size *= max(len(domains[name]), 1)
-    if not free or size > WORLD_LIMIT:
+    if not free or _too_many([domains[name] for name in free]):
         return lines
     for combo in product(*(domains[name] for name in free)):
         world = dict(zip(free, combo))
@@ -187,10 +189,7 @@ def _choices(reqs: List[Dict[str, Any]], rules: List[Dict[str, Any]]) -> Tuple[L
         fixed.update({str(k): v for k, v in (_model(r).get("fixed") or {}).items()})
     names = list(specs)
     domains = [[fixed[n]] if n in fixed else _values(specs[n]) for n in names]
-    size = 1
-    for d in domains:
-        size *= max(len(d), 1)
-    if not names or size > WORLD_LIMIT:
+    if not names or _too_many(domains):
         return names, [{}] if not names else []
     inside = [rule for rule in rules if all(k in specs for k in list(rule["when"]) + list(rule["then"]))]
     solutions = []

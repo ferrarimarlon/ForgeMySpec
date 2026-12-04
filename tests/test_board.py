@@ -744,6 +744,45 @@ DAFNY  contract: ["só fica quem é maior que dez"]
         self.assertEqual(ran, [])
         self.assertEqual(list(proof.checks_mark(self.root, code)), ["cmd: true"])        # steps without a check are skipped
 
+    def test_simulator_edges_rules_that_agree_no_way_out_and_the_size_it_takes_on(self):
+        from forgemyspec import simulator
+        terms = "    terms: {cliente: [comum, vip], valor: [até 500, acima de 500], aprovacao: [na hora, gerente]}\n"
+        agree = self._model(terms + """    steps:
+    - {note: a line that is not a step}
+    - {step: APROVA, needs: 1, takes: [pedido], gives: resposta}
+    inputs: [pedido]
+    rules:
+    - {when: {cliente: vip}, then: {aprovacao: na hora}}
+    - {when: {valor: acima de 500}, then: {aprovacao: na hora}}
+""")
+        sim = board.simulation(self.root, agree)
+        self.assertEqual(sim["verdict"], "fechou")                       # same result in the same case: no conflict
+        self.assertIn(" ① APROVA  precisa 1 · tem 1  ✔", sim["lines"])
+        clash = board.simulation(self.root, self._model(terms + """    rules:
+    - {when: {cliente: vip}, then: {aprovacao: na hora}}
+    - {when: {valor: acima de 500}, then: {aprovacao: gerente}}
+"""))
+        self.assertEqual(clash["verdict"], "conflito")
+        self.assertIn(" R5 cliente vip → aprovacao na hora", clash["lines"])   # a rule without text says itself
+        stuck = board.simulation(self.root, self._model("""    choices: {ordenada: [sim, não]}
+    rules:
+    - {when: {ordenada: sim}, then: {ordenada: não}}
+    - {when: {ordenada: não}, then: {ordenada: sim}}
+"""))
+        self.assertEqual(stuck["verdict"], "conflito")
+        self.assertIn("CONFLITO · não existe saída", stuck["lines"])
+        lost = board.simulation(self.root, self._model("""    inputs: [A]
+    steps:
+    - {step: JOIN, needs: 2, takes: [A, C], gives: T}
+"""))
+        self.assertIn("    falta: C não vem de lugar nenhum", lost["lines"])
+        self.assertFalse(simulator._too_many([[1, 2], [1, 2, 3], []]))
+        with unittest.mock.patch.object(simulator, "WORLD_LIMIT", 6):
+            self.assertFalse(simulator._too_many([[1, 2], [1, 2, 3]]))    # exactly the limit is still solved
+            self.assertTrue(simulator._too_many([[1, 2], [1, 2, 3], [1, 2]]))
+            open_ = board.simulation(self.root, self._model("    choices: {a: [1, 2], b: [1, 2, 3]}\n"))
+            self.assertIn("ABERTO · 6 saídas possíveis", open_["lines"])
+
 
 if __name__ == "__main__":
     unittest.main()

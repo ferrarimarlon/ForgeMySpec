@@ -59,6 +59,7 @@ VERIFIED = "{p}%  ✔ check rodou e passou ({n}/{total} passos; checks escritos 
 CLAIMED = "{p}%  ? só a palavra do modelo, sem check ({n})"
 REFRESHED = "          o board rodou {n} check(s) novos ou desatualizados agora"
 REFRESH_SECONDS = 30
+STRENGTH_SECONDS = 120  # a check still running after this on damaged code is stuck: the damage was noticed
 REST_ITEM = {"stale": "↻ {n} desatualizados", "failed": "✗ {n} falhando", "todo": "· {n} a fazer"}
 ACTIVITY = "atividade {runs} testes rodados · {writes} escritas do modelo · {tokens} tokens de saída (sessão)"
 MEMORY = "memória   contexto {context} tokens"
@@ -772,7 +773,7 @@ def force_box(root: Path, rid: str) -> str:
     if r is None:
         return f"Não existe {rid} no board."
     out = _wrap(f"FORÇA · {r.get('name') or r.get('title', '')} ({r['id']})")
-    result = proof.strength(root, r, _known(root), lambda check: run_check(root, check))
+    result = proof.strength(root, r, _known(root), lambda check: run_check(root, check, STRENGTH_SECONDS))
     if result is None:
         out.append("SEM TESTE DE FORÇA · sem código ou sem teste")
     else:
