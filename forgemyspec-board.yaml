@@ -237,8 +237,18 @@
   quote: Os tokens de saída tem que ser 100% focados na construção dessa spec e não com explicações fora. Na skill e na memória é fraco.
   steps:
   - do: more than 2 lines of text outside code blocks goes back, unless the user asked a question
-    check: 'test: test_board.TerseTests.test_explanations_nobody_asked_for_send_the_reply_back'
+    check: 'test: test_board.BoardTests.test_explanations_nobody_asked_for_send_the_reply_back'
   - do: a question from the user allows an explanation
-    check: 'test: test_board.TerseTests.test_a_question_from_the_user_allows_an_explanation'
+    check: 'test: test_board.BoardTests.test_a_question_from_the_user_allows_an_explanation'
   - do: flow, form and board inside code blocks never count as explanation
-    check: 'test: test_board.TerseTests.test_text_inside_code_blocks_is_spec_not_explanation'
+    check: 'test: test_board.BoardTests.test_text_inside_code_blocks_is_spec_not_explanation'
+- id: R18
+  name: Instalar em outro projeto
+  status: open
+  title: ForgeMySpec enters another project as one plugin install, nothing copied by hand
+  quote: Como esse projeto poderia se integrar a outros projetos para ficar bem mais natural?
+  steps:
+  - do: plugin manifest carries skills, agent and both hooks
+  - do: hooks call an installed `forgemyspec board`, not PYTHONPATH=src
+  - do: first run creates forgemyspec-board.yaml in the host project
+  - do: board stays silent in a project that has no board file
