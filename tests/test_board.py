@@ -167,6 +167,26 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.harvest(self.root), 0)
         self.assertEqual(board.approval(self.root, r), "approved")
 
+    def test_flow_is_drawn_and_a_hole_blocks_approval(self):
+        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+- id: R4
+  status: open
+  title: Pipeline
+  flow:
+  - {in: ["A = {1, 5}", "B = {5, 20}"]}
+  - {step: UNION, shows: "{1, 5, 20}"}
+  - {step: JOIN, shows: ["{1, 5, 20} with ???"]}
+""")
+        r = next(x for x in board.load(self.root) if x["id"] == "R4")
+        form = board.intake(self.root, "R4")
+        self.assertIn("FLOW\nA = {1, 5}\nB = {5, 20}\n        │\n        ▼\n1. UNION\n   {1, 5, 20}", form)
+        self.assertIn("2. JOIN\n   {1, 5, 20} with [ ??? ]", form)
+        self.assertEqual(board.holes(r), 1)
+        self.assertNotIn("TO APPROVE", form)
+        board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R4 " + board.intake_hash(r)})
+        self.assertEqual(board.approval(self.root, r), "holes")
+        self.assertIn("has a hole to fill", board.render(self.root))
+
     def test_a_wrong_example_is_not_an_approval(self):
         r = self._with_examples()
         board.hook_prompt({"cwd": str(self.root), "prompt": "Caso 2: Errado · Aprovo " + board.intake_tag(r)})

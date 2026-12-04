@@ -64,7 +64,8 @@ FIELDS = {"quote": "you said", "done": "done", "evidence": "evidence", "waiting"
 APPROVE = re.compile(r"(?i)\b(?:aprovo|approve)\s+(R\d+)\s+\[?([0-9a-f]{6})\]?")
 REJECT = re.compile(r"(?i)\b(?:errado|errada|wrong)\b")
 APPROVAL_MARK = {"approved": " A✔", "waiting": " A?", "stale": " A↻", "rejected": " A✗"}
-APPROVAL_TEXT = {"approved": "approved by you", "waiting": "waiting for your approval",
+HOLE = "???"
+APPROVAL_TEXT = {"holes": "has a hole to fill", "approved": "approved by you", "waiting": "waiting for your approval",
                  "stale": "changed, approve again", "rejected": "you marked an example wrong"}
 STOP_MISSING = ("The reply has no requirements board. Run `{command}` and paste its output whole, in a code block, "
                 "at the end of the reply.")
@@ -369,14 +370,15 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
             lines += [""] + _wrap(focus["next"], "next: ", "  ")
         if state == "approved":
             lines += ["", "examples approved by you"]
-    asking = [r for r in active if approvals.get(r["id"]) in ("waiting", "stale", "rejected")]
+    asking = [r for r in active if approvals.get(r["id"]) in ("holes", "waiting", "stale", "rejected")]
     if asking or waiting:
         lines += ["", "WAITING FOR YOU"]
     for r in asking:
         lines += _wrap(label(r), "- ", "  ")
         if approvals[r["id"]] != "waiting":
             lines.append(f"  {APPROVAL_TEXT[approvals[r['id']]]}")
-        lines.append(f"  reply: aprovo {r['id']} {intake_hash(r)}")
+        if approvals[r["id"]] != "holes":
+            lines.append(f"  reply: aprovo {r['id']} {intake_hash(r)}")
     for r in waiting:
         lines += _wrap(f"{label(r)} · {r['waiting']}", "- ", "  ")
     others = [r for r in active if r not in asking and r is not focus]
@@ -497,9 +499,40 @@ def examples(r: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [e for e in r.get("examples") or [] if isinstance(e, dict) and e.get("given")]
 
 
+def flow(r: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The requirement as the path the data takes: `{in: [...]}` for what comes in, then `{step, shows}` in order."""
+    return [f for f in r.get("flow") or [] if isinstance(f, dict) and (f.get("step") or f.get("in"))]
+
+
+def _flow_lines(item: Dict[str, Any]) -> List[str]:
+    shows = item.get("in") if item.get("in") else item.get("shows")
+    return [str(x) for x in (shows if isinstance(shows, list) else [shows] if shows else [])]
+
+
+def holes(r: Dict[str, Any]) -> int:
+    """What the request left undefined, written as ??? in the flow. A requirement with a hole cannot be approved."""
+    return sum((str(f.get("step", "")) + " ".join(_flow_lines(f))).count(HOLE) for f in flow(r))
+
+
+def flow_diagram(r: Dict[str, Any]) -> List[str]:
+    out: List[str] = []
+    number = 0
+    for item in flow(r):
+        if out:
+            out += ["        │", "        ▼"]
+        if item.get("step"):
+            number += 1
+            out += _wrap(str(item["step"]), f"{number}. ", "   ")
+        for line in _flow_lines(item):
+            out += _wrap(line, "   " if item.get("step") else "", "   ")
+    return [line.replace(HOLE, "[ ??? ]") for line in out]
+
+
 def intake_hash(r: Dict[str, Any]) -> str:
-    """Binds an approval to the exact examples: any change to them gives another hash."""
+    """Binds an approval to the exact flow and examples: any change to them gives another hash."""
     body = [str(r.get("title", "")), [[str(e.get("given", "")), str(e.get("then", ""))] for e in examples(r)]]
+    if flow(r):
+        body.append([[str(f.get("step", "")), _flow_lines(f)] for f in flow(r)])
     return hashlib.sha256(json.dumps(body, ensure_ascii=False).encode("utf-8")).hexdigest()[:6]
 
 
@@ -511,8 +544,10 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
     """approved | waiting | stale | rejected, or None when the requirement has no examples.
 
     Only a message the user sent counts: the UserPromptSubmit hook records it, the model cannot send one."""
-    if not examples(r):
+    if not examples(r) and not flow(r):
         return None
+    if holes(r):
+        return "holes"
     current, state = intake_hash(r), "waiting"
     for entry in _ledger(root):
         if entry.get("event") != "user-approval":
@@ -573,12 +608,19 @@ def intake(root: Path, rid: str) -> str:
     if r is None:
         return f"No requirement {rid} on the board."
     out = _wrap(label(r)) + (_wrap(r.get("title", "")) if r.get("name") else [])
-    if not examples(r):
-        return "\n".join(out + _wrap("no examples yet: write them in forgemyspec-board.yaml before showing the form"))
+    if not examples(r) and not flow(r):
+        return "\n".join(out + _wrap("no flow or examples yet: write them in forgemyspec-board.yaml before "
+                                     "showing the form"))
     state = approval(root, r)
-    out += [f"status: {APPROVAL_TEXT[state]}", "", "EXAMPLES"]
+    out.append(f"status: {APPROVAL_TEXT[state]}")
+    if flow(r):
+        out += ["", "FLOW"] + flow_diagram(r)
+    if examples(r):
+        out += ["", "EXAMPLES"]
     for n, e in enumerate(examples(r), 1):
         out += _wrap(e.get("given", ""), f"{n}. ", "   ") + _wrap(e.get("then", ""), "   -> ", "      ") + [""]
+    if out[-1] != "":
+        out.append("")
     questions = [q for q in r.get("questions") or [] if isinstance(q, dict) and q.get("ask")]
     if questions:
         out.append("QUESTIONS")
@@ -592,7 +634,9 @@ def intake(root: Path, rid: str) -> str:
             out.append("")
     if r.get("critical") is None:
         out += ["CRITICAL?", "   1. yes, it cannot be wrong", "   2. no, common", ""]
-    if state != "approved":
+    if state == "holes":
+        out += ["TO FILL THE HOLE, REPLY", "   what goes in [ ??? ]"]
+    elif state != "approved":
         out += ["TO APPROVE, REPLY", f"   aprovo {r['id']} {intake_hash(r)}", "",
                 "TO FIX, REPLY", "   the example number and", "   how it should be"]
     return "\n".join(out).rstrip()

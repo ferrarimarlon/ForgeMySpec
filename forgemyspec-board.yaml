@@ -159,6 +159,8 @@
     check: 'test: test_board.BoardTests.test_compact_board_is_short_and_keeps_the_hook_marker'
   - do: the user can tap to approve (AskUserQuestion); the board reads the pick from the session record, never from tool output or the model's text
     check: 'test: test_board.BoardTests.test_approval_is_read_from_the_session_only_where_the_user_spoke'
+  - do: the form starts with the flow drawn from the steps; a hole (???) is shown and blocks approval
+    check: 'test: test_board.BoardTests.test_flow_is_drawn_and_a_hole_blocks_approval'
   - do: user tried the real form in the chat and the approval was recorded
   questions:
   - {ask: "Antes da sua aprovação, o que acontece se o Claude tentar escrever código?", options: ["Um hook bloqueia", "Só aparece aviso no board"]}
@@ -199,17 +201,16 @@
 - id: R16
   name: Sets para txt
   status: open
-  title: Transformação em Python - union de duas sets, select maior que 10, saída em txt
+  title: Transformação em Python - union, join, select maior que 10, saída em txt
   quote: Eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o resultado vai ser escrito no arquivo txt.
   critical: false
-  questions:
-  - {ask: "Etapa 2 - quantas sets você me entrega?", options: ["Duas sets", "Três sets"], answer: "Duas sets. A terceira é o resultado do union das duas"}
-  - {ask: "De onde vêm as duas sets?", options: ["Argumento de função", "Fixas no código", "Dois arquivos txt"], answer: "Argumento de função"}
-  - {ask: "Como os valores ficam no txt?", options: ["Um por linha", "Numa linha só"], answer: "Um por linha, em ordem crescente"}
+  flow:
+  - {in: ["A = {1, 5, 12}", "B = {5, 20, 30}"]}
+  - {step: "UNION (tudo de A e de B)", shows: "{1, 5, 12, 20, 30}"}
+  - {step: "JOIN = interseção", shows: ["{1, 5, 12, 20, 30} com ???", "resultado -> TERCEIRA SET"]}
+  - {step: "SELECT maiores que 10", shows: "resultado -> QUARTA SET"}
+  - {step: "grava a quarta set no TXT", shows: "um valor por linha, em ordem crescente"}
   examples:
-  - {given: "Etapa 1 - union de A = {1, 5, 12} e B = {5, 20, 30}", then: "o resultado é {1, 5, 12, 20, 30}, com o 5 uma vez só"}
-  - {given: "Etapa 2 - o resultado do union", then: "vai para a terceira set, que fica {1, 5, 12, 20, 30}"}
-  - {given: "Etapa 3 - select na terceira set {1, 5, 12, 20, 30}", then: "a quarta set fica {12, 20, 30}"}
-  - {given: "Etapa 3 - a terceira set tem o valor 10", then: "o 10 fica de fora, só entra o que é maior que 10"}
-  - {given: "Etapa 4 - a quarta set é {12, 20, 30}", then: "o txt tem 12, 20 e 30, um por linha, em ordem crescente"}
-  - {given: "Etapa 4 - nenhum valor é maior que 10", then: "o arquivo txt é criado vazio"}
+  - {given: "Um valor está em A e em B", then: "ele aparece uma vez só no resultado do union"}
+  - {given: "O select encontra o valor 10", then: "o 10 fica de fora, só entra o que é maior que 10"}
+  - {given: "Nenhum valor é maior que 10", then: "o arquivo txt é criado vazio"}

@@ -29,6 +29,12 @@ The reply is the board, not a running chat.
      critical: true          # omit to ask the user in the form; critical = code that cannot be wrong
      questions:              # what the prompt left open; never assume, ask
        - {ask: "What happens with two coupons?", options: ["Only the larger", "Sum both", "Refuse the second"]}
+     flow:                   # FIRST: the request as the path the data takes, with small real values.
+       - {in: ["A = {1, 5, 12}", "B = {5, 20, 30}"]}          # every step the user said, in the user's order
+       - {step: "UNION (tudo de A e de B)", shows: "{1, 5, 12, 20, 30}"}
+       - {step: "JOIN = interseção", shows: ["{1, 5, 12, 20, 30} com ???", "resultado -> TERCEIRA SET"]}
+                             # what the request left undefined is written ???: it is drawn as a hole, and a
+                             # requirement with a hole cannot be approved. Show the hole, do not ask around it.
      examples:               # behaviour in the user's language, one line each
        - {given: "cart of R$ 100 with a 20% coupon", then: "closes at R$ 80"}
    ```
