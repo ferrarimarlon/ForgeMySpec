@@ -246,10 +246,13 @@ def simulate(reqs: List[Dict[str, Any]], r: Dict[str, Any]) -> Dict[str, Any]:
         return {"verdict": "conflito", "lines": _conflict({k: v for k, v in chained[0].items()}, chained[1], chained[2])}
 
     names, solutions = _choices(reqs, sound)
-    if names and not solutions:
+    everywhere = bool(solutions) or not names
+    names = [n for n in names if n in (model.get("choices") or {})]  # this requirement answers for its own decisions
+    solutions = [dict(t) for t in dict.fromkeys(tuple((n, s[n]) for n in names) for s in solutions)]
+    if not everywhere:
         return {"verdict": "conflito", "lines": [title] + flow + ["CONFLITO · não existe saída",
                                                                   " nenhuma combinação das decisões atende as regras"]}
-    if len(solutions) > 1:
+    if names and len(solutions) > 1:
         name, worst = _best_question(names, solutions)
         spec = _collect(reqs, "choices").get(name)
         ask = spec.get("ask") if isinstance(spec, dict) and spec.get("ask") else f"{name}?"
