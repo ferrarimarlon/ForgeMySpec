@@ -71,7 +71,8 @@ FORM_LINE = re.compile(r"CERTO\?\s+aprovo\s+(R\d+)\s+([0-9a-f]{6})")
 HOLE = "???"
 APPROVAL_TEXT = {"holes": "tem um buraco para preencher", "approved": "aprovado por você",
                  "waiting": "falta você aprovar", "stale": "mudou, aprove de novo",
-                 "rejected": "você marcou um caso errado", "sim": "travado pelo simulador"}
+                 "rejected": "você marcou um caso errado", "sim": "travado pelo simulador",
+                 "tampered": "check alterado depois da aprovação"}
 BOARD_MARK = re.compile(r"feitos \d+ de \d+|ForgeMySpec · \d+ requi\w+")  # the line the Stop hook looks for
 RULE = "━" * NARROW
 CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
@@ -423,7 +424,8 @@ def _row(r: Dict[str, Any], tail: str = "") -> List[str]:
 def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[str, int], refreshed: int,
              act: Dict[str, Any], focus: Optional[Dict[str, Any]], waiting: List[Dict[str, Any]],
              active: List[Dict[str, Any]], states_by_req: Dict[str, List[str]], progress_of: Any,
-             unverified: List[str], changed: List[str], approvals: Dict[str, Optional[str]]) -> str:
+             unverified: List[str], changed: List[str], approvals: Dict[str, Optional[str]],
+             loose: Optional[Dict[str, List[str]]] = None, done: Optional[List[Dict[str, Any]]] = None) -> str:
     """The default board: what is being done now, then what waits for the user, then the rest; one fact per line,
     no line wider than NARROW. The count comes last and is the line the Stop hook looks for."""
     lines: List[str] = []
@@ -432,7 +434,7 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
         lines += ["AGORA"] + _row(focus)
         if state:
             lines.append(f" {APPROVAL_TEXT[state]}")
-        if state in ("waiting", "stale", "rejected"):
+        if state in ("waiting", "stale", "rejected", "tampered"):
             lines.append(f" aprovo {focus['id']} {intake_hash(focus)}")
         if focus.get("quote"):
             lines += _wrap(focus["quote"], " você disse: ", "   ", max_lines=4)
@@ -440,7 +442,7 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
             lines += _wrap(focus["next"], " próximo: ", "   ")
         lines.append("")
     asking = [r for r in active if r is not focus
-              and approvals.get(r["id"]) in ("holes", "sim", "waiting", "stale", "rejected")]
+              and approvals.get(r["id"]) in ("holes", "sim", "waiting", "stale", "rejected", "tampered")]
     if asking:
         lines.append(f"FALTA VOCÊ APROVAR · {len(asking)}")
         for r in asking:
@@ -463,14 +465,28 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
             tail = (f"{progress_of(r)}%" if group is moving else "") + (f" · {failed} check falhando" if failed else "")
             lines += _row(r, tail.strip())
         lines.append("")
+    loose = loose or {}
+    if loose:
+        lines.append(f"SEM PROVA · {len(loose)}")
+        for r in done or []:
+            if r["id"] in loose:
+                lines += _row(r) + [line for reason in loose[r["id"]] for line in _wrap(reason, "     ", "       ")]
+        lines.append("")
     if unverified:
         lines += _wrap(", ".join(str(i) for i in unverified), "feito sem check: ", "  ")
     if changed:
         lines += _wrap(", ".join(changed), "mudou: ", "  ")
-    count = [f"feitos {counts['done']} de {total}"]
+    count = [f"feitos {counts['done'] - len(loose)} de {total}"]
     count += [f"{rest[s]} {word}" for s, word in (("failed", "checks falhando"), ("stale", "checks desatualizados"))
               if rest.get(s)]
     return "\n".join(lines + [" · ".join(count)])
+
+
+def _loose(root: Path, reqs: List[Dict[str, Any]]) -> Dict[str, List[str]]:
+    known = _known(root)
+    found = {r["id"]: ([APPROVAL_TEXT["tampered"] + ": aprove de novo"] if approval(root, r) == "tampered" else [])
+             + unproven(root, r, known) for r in reqs if r.get("status") == "done"}
+    return {rid: reasons for rid, reasons in found.items() if reasons}
 
 
 def render(root: Path, full: bool = False) -> str:
@@ -533,7 +549,8 @@ def render(root: Path, full: bool = False) -> str:
     if not full:
         return _compact(counts, total, every, rest, refreshed, act, focus, waiting, active, states_by_req,
                         progress_of=lambda r: progress(r, results, fp), unverified=unverified, changed=changed,
-                        approvals={r["id"]: approval(root, r) for r in reqs})
+                        approvals={r["id"]: approval(root, r) for r in reqs},
+                        loose=_loose(root, reqs), done=[r for r in reqs if r.get("status") == "done"])
     if changed:
         lines += ["", "mudou:"] + [f"{ICON[by_id[i].get('status', 'open')]} {i} {by_id[i].get('title', '')}"
                                      for i in changed]
@@ -705,6 +722,60 @@ def intake_tag(r: Dict[str, Any]) -> str:
     return f"{r['id']} [{intake_hash(r)}]"
 
 
+def _known(root: Path) -> List[str]:
+    return _git(root, "ls-files", "-co", "--exclude-standard").splitlines()
+
+
+def unproven(root: Path, r: Dict[str, Any], known: Optional[List[str]] = None) -> List[str]:
+    """Why a requirement cannot close as done: an approved case without a check, or checks that do not notice
+    damaged code (or whose strength was never measured on the code as it is now)."""
+    from . import proof
+    reasons = []
+    missing = [str(n) for n, ok in proof.coverage(r) if not ok]
+    if missing and len(missing) == len(proof.coverage(r)):
+        reasons.append("nenhum caso ligado a um check")
+    elif missing:
+        reasons.append(("casos " if len(missing) > 1 else "caso ") + ", ".join(missing) + " sem check")
+    names = proof.code_files(root, r, _known(root) if known is None else known)
+    tests = [s for s in r.get("steps") or [] if isinstance(s, dict) and str(s.get("check", "")).startswith("test:")]
+    if names and tests:
+        record = (_read_json(state_dir(root) / "strength.json") or {}).get(r["id"])
+        if not record or record.get("mark") != proof.files_mark(root, names):
+            reasons.append("força não medida")
+        elif record["missed"]:
+            reasons.append(f"check fraco: {len(record['missed'])} de {record['total']} estragos não pegos")
+    return reasons
+
+
+def force_box(root: Path, rid: str) -> str:
+    """Damages the requirement's code on purpose and shows what the checks noticed, plus case coverage."""
+    from . import proof
+    r = next((x for x in load(root) if str(x["id"]).lower() == rid.lower()), None)
+    if r is None:
+        return f"Não existe {rid} no board."
+    out = _wrap(f"FORÇA · {r.get('name') or r.get('title', '')} ({r['id']})")
+    result = proof.strength(root, r, _known(root), lambda check: run_check(root, check))
+    if result is None:
+        out.append("SEM TESTE DE FORÇA · sem código ou sem teste")
+    else:
+        path = state_dir(root) / "strength.json"
+        saved = _read_json(path) or {}
+        saved[r["id"]] = result
+        path.write_text(json.dumps(saved, indent=1), encoding="utf-8")
+        caught = result["total"] - len(result["missed"])
+        out.append(f"{bar(caught, result['total'], NARROW - 24)}  {caught} de {result['total']} estragos pegos")
+        for m in result["missed"]:
+            out += _wrap(f"{Path(m['file']).name} linha {m['line']}: {m['from']} virou {m['to']} e nada falhou",
+                         " ✗ ", "   ")
+    cases = proof.coverage(r)
+    if cases:
+        out.append("COBERTURA")
+        out += [f" caso {n} {'✔ tem check' if ok else '✗ sem check'}" for n, ok in cases]
+    reasons = unproven(root, r)
+    out += ["NÃO FECHA"] + [line for reason in reasons for line in _wrap(reason, " ", "   ")] if reasons else ["PROVADO"]
+    return "\n".join(out + ["", render(root).splitlines()[-1]])
+
+
 def simulation(root: Path, r: Dict[str, Any]) -> Dict[str, Any]:
     """The constraint simulator's verdict and its lines, wrapped to the narrow width."""
     from . import simulator
@@ -726,7 +797,7 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
         return "holes"
     if "model" in r and simulation(root, r)["verdict"] in ("travado", "conflito"):
         return "sim"
-    current, state = intake_hash(r), "waiting"
+    current, state, approved_at = intake_hash(r), "waiting", ""
     for entry in _ledger(root):
         if entry.get("event") != "user-approval":
             continue
@@ -738,7 +809,26 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
                 state = "stale"
             else:
                 state = "rejected" if REJECT.search(text) else "approved"
-    return state
+                approved_at = str(entry.get("ts", ""))
+    return _locked(root, r, approved_at) if state == "approved" else state
+
+
+def _locked(root: Path, r: Dict[str, Any], approved_at: str) -> str:
+    """Keeps the source of each check of an approved requirement. A check changed or removed after the approval
+    sends the requirement back to the user; new checks are simply added to the lock."""
+    from . import proof
+    path = state_dir(root) / "locks.json"
+    locks = _read_json(path) or {}
+    now, lock = proof.checks_mark(root, r), locks.get(r["id"])
+    if not now and not lock:
+        return "approved"
+    if lock and proof.tampered(lock["checks"], now) and approved_at <= lock["ts"]:
+        return "tampered"
+    merged = now if lock is None or proof.tampered(lock["checks"], now) else {**lock["checks"], **now}
+    if lock is None or merged != lock["checks"]:
+        locks[r["id"]] = {"checks": merged, "ts": _now()}
+        path.write_text(json.dumps(locks, indent=1), encoding="utf-8")
+    return "approved"
 
 
 def harvest(root: Path) -> int:
@@ -1084,6 +1174,9 @@ def main(argv: List[str]) -> int:
     if argv[:1] in (["simulate"], ["simula"]) and len(argv) == 2:
         r = next((x for x in load(root) if str(x["id"]).lower() == argv[1].lower()), None)
         print("\n".join(simulation(root, r)["lines"]) if r else f"Não existe {argv[1]} no board.")
+        return 0
+    if argv[:1] in (["force"], ["forca"], ["força"]) and len(argv) == 2:
+        print(_remember(root, "test", force_box(root, argv[1])))
         return 0
     if argv[:1] == ["mark"]:
         mark(root)

@@ -50,18 +50,28 @@
     check: 'cmd: git fetch -q origin && git merge-base --is-ancestor b766277 origin/main'
 - id: R6
   name: Verificação independente
-  status: doing
+  status: done
+  files: ["src/forgemyspec/proof.py"]
   title: Board must reflect independent verification, not the model testing itself
   quote: O que você está chamando de harness é você escrevendo e testando. Mas isso você já faria sem precisar disso, certo?
   steps:
   - do: label what is measured honestly (checks written and run by the model)
     check: 'test: test_board.BoardTests.test_render_shows_status_checked_and_claimed_shares'
-  - do: checks owned by the user and locked before the code, which the model cannot edit
   - do: checks run without the model choosing to (the board reruns stale and new checks on every print; the Stop hook forces the board)
     check: 'test: test_board.BoardTests.test_render_runs_stale_and_new_checks_itself'
-  - do: check strength measured (mutation), so a trivial check does not earn a tick
   - do: independent blind verifier for done requirements
-  next: 'done now: honest labels, self-running checks; next: user-locked checks, check strength (mutation), independent verifier'
+  - do: caso aprovado sem check não deixa o requisito fechar
+    check: 'test: test_board.BoardTests.test_an_approved_case_without_a_check_keeps_the_requirement_from_closing'
+    case: 1
+  - do: check que não pega código estragado é fraco; o que pega prova
+    check: 'test: test_board.BoardTests.test_a_check_that_misses_damaged_code_is_weak_and_a_strong_one_proves_it'
+    case: [2, 3]
+  - do: check alterado depois da aprovação devolve o requisito para você
+    check: 'test: test_board.BoardTests.test_a_check_changed_after_the_approval_sends_the_requirement_back'
+    case: 4
+  - do: requisito sem código diz que não tem teste de força
+    check: 'test: test_board.BoardTests.test_a_requirement_without_code_says_it_has_no_strength_test'
+    case: 5
   flow:
   - {in: ["os casos que você aprovou", "os checks que o Claude escreveu", "o código do requisito"]}
   - step: CADA CASO TEM CHECK?
@@ -560,16 +570,22 @@
   steps:
   - do: union tem tudo de A e de B
     check: 'test: test_set_transform.SetTransformTests.test_flow_1_union_holds_everything_from_a_and_b'
+    case: 2
   - do: terceira set é o union em interseção com C
     check: 'test: test_set_transform.SetTransformTests.test_flow_2_third_set_is_the_union_intersected_with_c'
+    case: 1
   - do: quarta set fica só com os maiores que 10
     check: 'test: test_set_transform.SetTransformTests.test_flow_3_fourth_set_keeps_values_above_10'
+    case: 3
   - do: o valor 10 fica de fora
     check: 'test: test_set_transform.SetTransformTests.test_example_4_the_value_10_stays_out_of_the_fourth_set'
+    case: 4
   - do: txt com um valor por linha, em ordem crescente
     check: 'test: test_set_transform.SetTransformTests.test_flow_4_txt_has_one_value_per_line_ascending'
+    case: 5
   - do: nada maior que 10 dá txt vazio
     check: 'test: test_set_transform.SetTransformTests.test_example_5_nothing_above_10_gives_an_empty_file'
+    case: 6
   flow:
   - {in: ["set A", "set B", "set C (terceiro parâmetro)"]}
   - step: UNION

@@ -526,6 +526,68 @@ class BoardTests(unittest.TestCase):
             self.assertIn(step, skill)
         self.assertIn("Do not use for conversation", skill)
 
+    def _calc(self, test_body, steps):
+        (self.root / "src").mkdir(exist_ok=True)
+        (self.root / "tests").mkdir(exist_ok=True)
+        (self.root / "src" / "calc.py").write_text("def keep(value):\n    return value > 10\n")
+        (self.root / "tests" / "test_calc.py").write_text(
+            "import unittest\nfrom calc import keep\n\n\nclass T(unittest.TestCase):\n" + test_body)
+        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+- id: R7
+  status: done
+  name: Acima de dez
+  files: ["src/calc.py"]
+  model: {}
+  examples:
+  - {given: 20, then: fica}
+  - {given: 10, then: sai}
+  steps:
+""" + steps)
+        return next(r for r in board.load(self.root) if r["id"] == "R7")
+
+    def test_an_approved_case_without_a_check_keeps_the_requirement_from_closing(self):
+        r = self._calc("    def test_above(self):\n        self.assertTrue(keep(20))\n",
+                       "  - {do: acima fica, check: 'test: test_calc.T.test_above', case: 1}\n")
+        self.assertIn("caso 2 sem check", board.unproven(self.root, r))
+        text = board.render(self.root)
+        self.assertIn("SEM PROVA · 1\n R7  Acima de dez\n     caso 2 sem check", text)
+        self.assertTrue(text.splitlines()[-1].startswith("feitos 1 de 3"))   # R2 counts, R7 does not
+
+    def test_a_check_that_misses_damaged_code_is_weak_and_a_strong_one_proves_it(self):
+        weak = "    def test_above(self):\n        self.assertTrue(keep(20))\n"
+        steps = "  - {do: acima fica, check: 'test: test_calc.T.test_above', case: [1, 2]}\n"
+        r = self._calc(weak, steps)
+        self.assertIn("força não medida", board.unproven(self.root, r))
+        box = board.force_box(self.root, "R7")
+        self.assertIn("0 de 1 estragos pegos", box)
+        self.assertIn(" ✗ calc.py linha 2: > virou >= e nada falhou", box)
+        self.assertIn("NÃO FECHA\n check fraco: 1 de 1 estragos não pegos", box)
+        self.assertEqual((self.root / "src" / "calc.py").read_text(), "def keep(value):\n    return value > 10\n")
+        r = self._calc(weak + "        self.assertFalse(keep(10))\n", steps)
+        box = board.force_box(self.root, "R7")
+        self.assertIn("1 de 1 estragos pegos", box)
+        self.assertIn("PROVADO", box)
+        self.assertEqual(board.unproven(self.root, r), [])
+        self.assertNotIn("SEM PROVA", board.render(self.root))
+
+    def test_a_requirement_without_code_says_it_has_no_strength_test(self):
+        self._with_examples()
+        self.assertIn("SEM TESTE DE FORÇA", board.force_box(self.root, "R3"))
+
+    def test_a_check_changed_after_the_approval_sends_the_requirement_back(self):
+        body = "    def test_above(self):\n        self.assertTrue(keep(20))\n        self.assertFalse(keep(10))\n"
+        steps = "  - {do: acima fica, check: 'test: test_calc.T.test_above', case: [1, 2]}\n"
+        r = self._calc(body, steps)
+        board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R7 " + board.intake_hash(r)})
+        self.assertEqual(board.approval(self.root, r), "approved")
+        r = self._calc("    def test_above(self):\n        self.assertTrue(True)\n", steps)   # gutted
+        self.assertEqual(board.approval(self.root, r), "tampered")
+        self.assertIn("check alterado depois da aprovação", board.render(self.root))
+        import time
+        time.sleep(0.01)
+        board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R7 " + board.intake_hash(r)})
+        self.assertEqual(board.approval(self.root, r), "approved")
+
 
 if __name__ == "__main__":
     unittest.main()
