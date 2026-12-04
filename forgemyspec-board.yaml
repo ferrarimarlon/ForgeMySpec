@@ -507,3 +507,45 @@
   - {given: tudo fecha em uma saída, then: "mostra essa saída concreta, que vira caso do formulário"}
   - {given: qualquer requisito novo, then: "o simulador roda antes do formulário; travado ou em conflito não dá para aprovar"}
   - {given: o pedido do union e join de antes, then: "TRAVADO no JOIN, sem eu perguntar nada torto"}
+- id: R23
+  name: "Union, join e select em txt"
+  status: open
+  title: "Union, join e select em txt"
+  quote: "eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o resultado vai ser escrito no arquivo txt."
+  steps: []
+  flow:
+  - {in: ["set A", "set B"]}
+  - step: UNION
+    shows: ["union das duas sets: A ∪ B"]
+  - step: JOIN
+    shows: ["o resultado do union vai para a terceira set como join"]
+  - step: SELECT
+    shows: ["a quarta set fica só com os valores maiores do que 10"]
+  - step: TXT
+    shows: ["o resultado do select é escrito no arquivo txt"]
+  examples:
+  - {given: "A={1, 12} e B={12, 30}", then: "union = {1, 12, 30}"}
+  - {given: "o select recebe {5, 10, 11, 20}", then: "a quarta set fica {11, 20}"}
+  - {given: "o select recebe o valor 10", then: "10 fica de fora: não é maior do que 10"}
+  - {given: "a quarta set é {11, 20}", then: "o arquivo txt traz 11 e 20"}
+  - {given: "nenhum valor maior do que 10", then: "a quarta set fica vazia e o txt sai vazio"}
+  model:
+    inputs: [A, B]
+    steps:
+    - {step: UNION, needs: 2, takes: [A, B], gives: U}
+    - {step: JOIN, needs: 2, takes: [U], gives: T, ask: "join do resultado do union com quem? o pedido só traz duas sets"}
+    - {step: SELECT, needs: 1, takes: [T], gives: Q}
+    - {step: TXT, needs: 1, takes: [Q], gives: arquivo txt}
+    terms:
+      valor: [menor que 10, igual a 10, maior que 10]
+      entra na quarta set: [sim, não]
+    rules:
+    - {when: {valor: maior que 10}, then: {entra na quarta set: sim}, text: "valor maior do que 10 entra no select", from: "caso 2"}
+    - {when: {valor: [menor que 10, igual a 10]}, then: {entra na quarta set: não}, text: "valor que não é maior do que 10 fica de fora", from: "caso 3"}
+    assumed:
+      forma: "uma função Python com as duas sets e o caminho do txt como parâmetros"
+      tipo: "set do próprio Python, valores numéricos"
+      caminho do txt: "parâmetro da função"
+      txt que já existe: sobrescreve
+      formato do txt: "um valor por linha, em ordem crescente"
+      select sem nenhum valor: "txt vazio"
