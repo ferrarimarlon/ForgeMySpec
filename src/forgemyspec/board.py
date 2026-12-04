@@ -523,7 +523,7 @@ def harvest(root: Path) -> int:
     seen = {e.get("uuid") for e in _ledger(root) if e.get("event") == "user-approval"}
     found = 0
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if '"type":"user"' not in line or not APPROVE.search(line):
+        if not APPROVE.search(line):
             continue
         try:
             entry = json.loads(line)
