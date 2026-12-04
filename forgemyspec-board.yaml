@@ -176,7 +176,7 @@
   quote: E aí você vai colocar isso como uma skill acionável. Coisas que a gente vai conversar fica separado. Coisas que ativarão a especificação vai bater nisso e um agente vai ficar focado nisso.
   flow:
   - {in: ["o que você escreve no chat"]}
-  - {step: É CONVERSA OU PEDIDO?, shows: ["conversa, pergunta, consulta: segue normal", "pedido que muda comportamento: vai para a skill"]}
+  - {step: "É CONVERSA OU PEDIDO?", shows: ["conversa, pergunta, consulta: segue normal", "pedido que muda comportamento: vai para a skill"]}
   - {step: SKILL DE ESPECIFICAÇÃO, shows: ["chama um agente só para isso", "ele não vê nem toca em código"]}
   - {step: AGENTE ESCREVE NO BOARD, shows: ["requisitos com fluxo, casos e modelo", "o simulador roda em cada um"]}
   - {step: FORMULÁRIO NA CONVERSA, shows: ["uma caixa por requisito, você aprova", "só depois disso existe código"]}
