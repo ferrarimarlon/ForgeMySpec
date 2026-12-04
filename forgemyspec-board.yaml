@@ -171,7 +171,7 @@
     fixed: {código antes da aprovação: o hook bloqueia}
 - id: R14
   name: Skill de especificação
-  status: doing
+  status: done
   files: ["plugins/forgemyspec/skills/forgemyspec-spec/*", "plugins/forgemyspec/agents/forgemyspec-spec.md", ".claude/skills/forgemyspec-spec", ".claude/agents/forgemyspec-spec.md"]
   steps:
   - do: skill de especificação e agente dedicado vão junto no plugin
