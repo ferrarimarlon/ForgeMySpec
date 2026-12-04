@@ -174,13 +174,31 @@
   status: open
   title: Especificação como skill acionável, com agente dedicado
   quote: E aí você vai colocar isso como uma skill acionável. Coisas que a gente vai conversar fica separado. Coisas que ativarão a especificação vai bater nisso e um agente vai ficar focado nisso.
-  questions:
-  - {ask: "Quem ativa a especificação?", options: ["Só eu, chamando a skill", "Eu chamo, e o Claude também pode sugerir"]}
+  flow:
+  - {in: ["o que você escreve no chat"]}
+  - {step: É CONVERSA OU PEDIDO?, shows: ["conversa, pergunta, consulta: segue normal", "pedido que muda comportamento: vai para a skill"]}
+  - {step: SKILL DE ESPECIFICAÇÃO, shows: ["chama um agente só para isso", "ele não vê nem toca em código"]}
+  - {step: AGENTE ESCREVE NO BOARD, shows: ["requisitos com fluxo, casos e modelo", "o simulador roda em cada um"]}
+  - {step: FORMULÁRIO NA CONVERSA, shows: ["uma caixa por requisito, você aprova", "só depois disso existe código"]}
+  model:
+    inputs: [mensagem]
+    steps:
+    - {step: TRIAGEM, needs: 1, takes: [mensagem], gives: pedido}
+    - {step: SKILL, needs: 1, takes: [pedido], gives: tarefa do agente}
+    - {step: AGENTE, needs: 1, takes: [tarefa do agente], gives: requisitos}
+    - {step: SIMULADOR, needs: 1, takes: [requisitos], gives: veredito}
+    - {step: FORMULÁRIO, needs: 2, takes: [requisitos, veredito]}
+    choices:
+      quem ativa:
+        values: [só você chamando a skill, você chama e o Claude também ativa sozinho]
+        ask: "quem ativa a especificação: só você, ou o Claude também quando vê um pedido?"
   examples:
   - {given: "Você conversa, pergunta ou pede uma consulta", then: "nada de formulário nem requisito novo, a conversa segue normal"}
   - {given: "Você chama a skill de especificação com um pedido", then: "um agente dedicado explode o pedido em requisitos com exemplos e perguntas em aberto"}
   - {given: "O agente dedicado termina", then: "ele só escreveu requisitos no board, não tocou em código"}
   - {given: "O agente entrega os requisitos", then: "o formulário abre na conversa principal, porque o agente não consegue mostrar formulário nem receber a sua resposta"}
+  - {given: "o agente escreve um requisito", then: "ele vem com fluxo, casos e modelo, e o simulador já rodou"}
+  - {given: "o simulador trava um requisito do agente", then: "o formulário mostra o que falta, sem aprovação possível"}
 - id: R15
   name: Blast por módulo
   status: done
