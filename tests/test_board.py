@@ -93,7 +93,7 @@ class BoardTests(unittest.TestCase):
         self.assertLess(len(compact), len(full) / 2)
         self.assertIn("checks 1/5 passed", compact)
         self.assertLessEqual(max(len(line) for line in compact.splitlines()), board.NARROW)
-        self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": compact}), {})
+        self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": "```\n" + compact + "\n```"}), {})
 
     def test_compact_board_repeats_the_focus_requirement_with_the_users_words(self):
         board.start(self.root, "R1")
@@ -198,9 +198,6 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.hook_stop(dict(event, stop_hook_active=True)), {})
         with_board = dict(event, last_assistant_message="ForgeMySpec · 2 requirements\n...")
         self.assertEqual(board.hook_stop(with_board), {})
-
-
-class TerseTests(BoardTests):
     BOARD_LINE = "```\nForgeMySpec · 2 requirements\n```"
 
     def _event(self, said, reply):
