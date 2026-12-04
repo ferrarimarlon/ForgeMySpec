@@ -302,9 +302,19 @@
   - {given: formulário mostrado junto com caixa de pergunta por cima, then: resposta volta - a aprovação é digitada}
 - id: R20
   name: Visual mais fácil de ler
-  status: open
+  status: doing
   title: Form and board redrawn - Portuguese labels, one idea per line, less noise
   quote: Eu acho que tem como ser com um visual mais fácil de ler.
+  steps:
+  - do: form redrawn - name and id, numbered steps, cases, approval phrase on one line at the end
+    check: 'test: test_board.BoardTests.test_examples_wait_for_the_users_approval'
+  - do: flow drawn with numbered steps, hole still blocks approval
+    check: 'test: test_board.BoardTests.test_flow_is_drawn_and_a_hole_blocks_approval'
+  - do: board redrawn - AGORA first, count on the last line, no line over 44
+    check: 'test: test_board.BoardTests.test_compact_board_is_short_and_keeps_the_hook_marker'
+  - do: approval phrase only on the requirement in AGORA
+    check: 'test: test_board.BoardTests.test_examples_wait_for_the_users_approval'
+  - {do: detail screen (abre R<n>) and full board in Portuguese}
   flow:
   - step: NOVO FORMULÁRIO
     shows:

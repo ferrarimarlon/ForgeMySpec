@@ -89,17 +89,16 @@ class BoardTests(unittest.TestCase):
     def test_compact_board_is_short_and_keeps_the_hook_marker(self):
         board.verify(self.root)
         compact, full = board.render(self.root), board.render(self.root, full=True)
-        self.assertIn("ForgeMySpec · 2 requirements", compact)
+        self.assertEqual(compact.splitlines()[-1], "feitos 1 de 2 · 1 checks falhando")
         self.assertLess(len(compact), len(full) / 2)
-        self.assertIn("checks 1/5 passed", compact)
         self.assertLessEqual(max(len(line) for line in compact.splitlines()), board.NARROW)
         self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": "```\n" + compact + "\n```"}), {})
 
     def test_compact_board_repeats_the_focus_requirement_with_the_users_words(self):
         board.start(self.root, "R1")
         compact = board.render(self.root)
-        self.assertIn("NOW\nR1 First requirement", compact)
-        self.assertIn("you said:", compact)
+        self.assertIn("AGORA\n R1  First requirement", compact)
+        self.assertIn("você disse:", compact)
 
     def test_render_runs_stale_and_new_checks_itself(self):
         text = board.render(self.root, full=True)
@@ -126,12 +125,19 @@ class BoardTests(unittest.TestCase):
         self.assertIsNone(board.approval(self.root, board.load(self.root)[0]))
         self.assertEqual(board.approval(self.root, r), "waiting")
         form = board.intake(self.root, "R3")
-        self.assertIn("1. cart 100 with a 20% coupon", form)
-        self.assertIn("   -> closes at 80", form)
+        self.assertIn(" 1 cart 100 with a 20% coupon", form)
+        self.assertIn("   → closes at 80", form)
         self.assertLessEqual(max(len(line) for line in form.splitlines()), board.NARROW)
         self.assertIn("aprovo R3 " + board.intake_hash(r), form)
-        self.assertIn("R3 Coupon [critical]", board.render(self.root))
-        self.assertIn("WAITING FOR YOU\n- R3 Coupon [critical]", board.render(self.root))
+        self.assertIn("COUPON [CRÍTICO]", form.splitlines()[0])
+        self.assertTrue(form.splitlines()[0].endswith("R3"))
+        self.assertNotIn("PERGUNTAS", form)
+        self.assertEqual(form.splitlines()[-2], "CERTO?   aprovo R3 " + board.intake_hash(r))
+        self.assertIn("FALTA VOCÊ APROVAR · 1\n R3  Coupon [crítico]", board.render(self.root))
+        self.assertNotIn("aprovo R3", board.render(self.root))
+        board.start(self.root, "R3")
+        self.assertIn("AGORA\n R3  Coupon [crítico]\n falta você aprovar\n aprovo R3 " + board.intake_hash(r),
+                      board.render(self.root))
 
     def test_approval_comes_only_from_the_users_message_and_goes_stale_when_examples_change(self):
         r = self._with_examples()
@@ -139,7 +145,7 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.approval(self.root, r), "waiting")
         board.hook_prompt({"cwd": str(self.root), "prompt": "Caso 1: Certo · Aprovacao: Aprovo " + board.intake_tag(r)})
         self.assertEqual(board.approval(self.root, r), "approved")
-        self.assertNotIn("WAITING FOR YOU", board.render(self.root))
+        self.assertNotIn("FALTA VOCÊ APROVAR", board.render(self.root))
         changed = self._with_examples(then="closes at 70")
         self.assertEqual(board.approval(self.root, changed), "stale")
 
@@ -179,13 +185,13 @@ class BoardTests(unittest.TestCase):
 """)
         r = next(x for x in board.load(self.root) if x["id"] == "R4")
         form = board.intake(self.root, "R4")
-        self.assertIn("FLOW\nA = {1, 5}\nB = {5, 20}\n        │\n        ▼\n1. UNION\n   {1, 5, 20}", form)
-        self.assertIn("2. JOIN\n   {1, 5, 20} with [ ??? ]", form)
+        self.assertIn("COMO FUNCIONA\n A = {1, 5}\n B = {5, 20}\n ① UNION\n   {1, 5, 20}", form)
+        self.assertIn(" ② JOIN\n   {1, 5, 20} with [ ??? ]", form)
         self.assertEqual(board.holes(r), 1)
-        self.assertNotIn("TO APPROVE", form)
+        self.assertNotIn("CERTO?", form)
         board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R4 " + board.intake_hash(r)})
         self.assertEqual(board.approval(self.root, r), "holes")
-        self.assertIn("has a hole to fill", board.render(self.root))
+        self.assertIn("tem um buraco para preencher", board.render(self.root))
 
     def test_a_wrong_example_is_not_an_approval(self):
         r = self._with_examples()
@@ -196,9 +202,9 @@ class BoardTests(unittest.TestCase):
         event = {"cwd": str(self.root), "last_assistant_message": "done, no board"}
         self.assertEqual(board.hook_stop(event)["decision"], "block")
         self.assertEqual(board.hook_stop(dict(event, stop_hook_active=True)), {})
-        with_board = dict(event, last_assistant_message="ForgeMySpec · 2 requirements\n...")
+        with_board = dict(event, last_assistant_message="...\nfeitos 1 de 2")
         self.assertEqual(board.hook_stop(with_board), {})
-    BOARD_LINE = "```\nForgeMySpec · 2 requirements\n```"
+    BOARD_LINE = "```\nfeitos 1 de 2\n```"
 
     def _event(self, said, reply):
         transcript = self.root / "t.jsonl"
@@ -233,7 +239,7 @@ class BoardTests(unittest.TestCase):
         loaded = board.load(self.root)
         self.assertEqual([r["name"] for r in loaded], ["Login: e-mail", "Sair"])
         self.assertEqual(loaded[0]["quote"], 'ela disse "entra com e-mail"')
-        self.assertIn("ForgeMySpec · 2 requirements", board.render(self.root))
+        self.assertIn("feitos 0 de 2", board.render(self.root))
 
     def test_the_plugin_runs_the_board_in_a_project_that_has_no_forgemyspec_source(self):
         launcher = Path(__file__).resolve().parents[1] / "plugins/forgemyspec/bin/forgemyspec-board"
@@ -245,7 +251,7 @@ class BoardTests(unittest.TestCase):
         self.assertIn(str(launcher) + " add", told["hookSpecificOutput"]["additionalContext"])
         self.assertEqual(json.loads(run("hook-stop", input=json.dumps({"cwd": str(self.root)})).stdout), {})
         self.assertEqual(run("add", "Login", "faz login").returncode, 0)
-        self.assertIn("ForgeMySpec · 1 requirements", run().stdout)
+        self.assertIn("feitos 0 de 1", run().stdout)
         blocked = json.loads(run("hook-stop", input=json.dumps(
             {"cwd": str(self.root), "last_assistant_message": "done"})).stdout)
         self.assertIn(str(launcher), blocked["reason"])

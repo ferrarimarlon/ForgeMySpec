@@ -69,8 +69,12 @@ APPROVE = re.compile(r"(?i)\b(?:aprovo|approve)\s+(R\d+)\s+\[?([0-9a-f]{6})\]?")
 REJECT = re.compile(r"(?i)\b(?:errado|errada|wrong)\b")
 APPROVAL_MARK = {"approved": " A✔", "waiting": " A?", "stale": " A↻", "rejected": " A✗"}
 HOLE = "???"
-APPROVAL_TEXT = {"holes": "has a hole to fill", "approved": "approved by you", "waiting": "waiting for your approval",
-                 "stale": "changed, approve again", "rejected": "you marked an example wrong"}
+APPROVAL_TEXT = {"holes": "tem um buraco para preencher", "approved": "aprovado por você",
+                 "waiting": "falta você aprovar", "stale": "mudou, aprove de novo",
+                 "rejected": "você marcou um caso errado"}
+BOARD_MARK = re.compile(r"feitos \d+ de \d+|ForgeMySpec · \d+ requirements")  # the line the Stop hook looks for
+RULE = "━" * NARROW
+CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 STOP_MISSING = ("The reply has no requirements board. Run `{command}` and paste its output whole, in a code block, "
                 "at the end of the reply.")
 
@@ -366,51 +370,63 @@ def label(r: Dict[str, Any]) -> str:
     return text + (" [critical]" if r.get("critical") is True else "")
 
 
+def _row(r: Dict[str, Any], tail: str = "") -> List[str]:
+    """One requirement on the board: id, then the name the user gave it."""
+    text = f"{r['id']:<3} {r.get('name') or r.get('title', '')}" + (" [crítico]" if r.get("critical") is True else "")
+    return _wrap(text + (f" {tail}" if tail else ""), " ", "     ")
+
+
 def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[str, int], refreshed: int,
              act: Dict[str, Any], focus: Optional[Dict[str, Any]], waiting: List[Dict[str, Any]],
              active: List[Dict[str, Any]], states_by_req: Dict[str, List[str]], progress_of: Any,
              unverified: List[str], changed: List[str], approvals: Dict[str, Optional[str]]) -> str:
-    """The default board: vertical, one fact per line, no line wider than NARROW, words instead of marks. The first
-    line keeps the 'ForgeMySpec · N requirements' marker the Stop hook looks for."""
-    lines = [TITLE.format(n=total),
-             " · ".join([f"done {counts['done']}"] + [f"{s} {counts[s]}" for s in ("doing", "open", "blocked")
-                                                      if counts[s]]),
-             " · ".join([f"checks {every.count('verified')}/{len(every)} passed"]
-                        + [f"{n} {s}" for s, n in rest.items() if s in ("failed", "stale")])]
+    """The default board: what is being done now, then what waits for the user, then the rest; one fact per line,
+    no line wider than NARROW. The count comes last and is the line the Stop hook looks for."""
+    lines: List[str] = []
     if focus:
         state = approvals.get(focus["id"])
-        lines += ["", "NOW"] + _wrap(label(focus), "", "  ")
-        if focus.get("name"):
-            lines += _wrap(focus.get("title", ""), "  ", "  ")
+        lines += ["AGORA"] + _row(focus)
+        if state:
+            lines.append(f" {APPROVAL_TEXT[state]}")
+        if state in ("waiting", "stale", "rejected"):
+            lines.append(f" aprovo {focus['id']} {intake_hash(focus)}")
         if focus.get("quote"):
-            lines += [""] + _wrap(focus["quote"], "you said: ", "  ", max_lines=5)
+            lines += _wrap(focus["quote"], " você disse: ", "   ", max_lines=4)
         if focus.get("next"):
-            lines += [""] + _wrap(focus["next"], "next: ", "  ")
-        if state == "approved":
-            lines += ["", "examples approved by you"]
-    asking = [r for r in active if approvals.get(r["id"]) in ("holes", "waiting", "stale", "rejected")]
-    if asking or waiting:
-        lines += ["", "WAITING FOR YOU"]
-    for r in asking:
-        lines += _wrap(label(r), "- ", "  ")
-        if approvals[r["id"]] != "waiting":
-            lines.append(f"  {APPROVAL_TEXT[approvals[r['id']]]}")
-        if approvals[r["id"]] != "holes":
-            lines.append(f"  reply: aprovo {r['id']} {intake_hash(r)}")
-    for r in waiting:
-        lines += _wrap(f"{label(r)} · {r['waiting']}", "- ", "  ")
-    others = [r for r in active if r not in asking and r is not focus]
-    if others:
-        lines += ["", "OTHERS OPEN"]
-    for r in others:
-        failed = states_by_req[r["id"]].count("failed")
-        lines += _wrap(f"{label(r)} · {progress_of(r)}%" + (f" · {failed} check(s) failed" if failed else ""),
-                       "- ", "  ")
+            lines += _wrap(focus["next"], " próximo: ", "   ")
+        lines.append("")
+    asking = [r for r in active if r is not focus
+              and approvals.get(r["id"]) in ("holes", "waiting", "stale", "rejected")]
+    if asking:
+        lines.append(f"FALTA VOCÊ APROVAR · {len(asking)}")
+        for r in asking:
+            state = approvals[r["id"]]
+            lines += _row(r, "" if state == "waiting" else f"· {APPROVAL_TEXT[state]}")
+        lines.append("")
+    if waiting:
+        lines.append(f"ESPERANDO VOCÊ · {len(waiting)}")
+        for r in waiting:
+            lines += _row(r, f"· {r['waiting']}")
+        lines.append("")
+    others = [r for r in active if r not in asking and r is not focus and r not in waiting]
+    moving = [r for r in others if r.get("status") == "doing" or progress_of(r)]
+    for title, group in (("EM ANDAMENTO", moving), ("EM ABERTO", [r for r in others if r not in moving])):
+        if not group:
+            continue
+        lines.append(f"{title} · {len(group)}")
+        for r in group:
+            failed = states_by_req[r["id"]].count("failed")
+            tail = (f"{progress_of(r)}%" if group is moving else "") + (f" · {failed} check falhando" if failed else "")
+            lines += _row(r, tail.strip())
+        lines.append("")
     if unverified:
-        lines += [""] + _wrap(", ".join(str(i) for i in unverified), "done without a check: ", "  ")
+        lines += _wrap(", ".join(str(i) for i in unverified), "feito sem check: ", "  ")
     if changed:
-        lines += _wrap(", ".join(changed), "changed: ", "  ")
-    return "\n".join(lines)
+        lines += _wrap(", ".join(changed), "mudou: ", "  ")
+    count = [f"feitos {counts['done']} de {total}"]
+    count += [f"{rest[s]} {word}" for s, word in (("failed", "checks falhando"), ("stale", "checks desatualizados"))
+              if rest.get(s)]
+    return "\n".join(lines + [" · ".join(count)])
 
 
 def render(root: Path, full: bool = False) -> str:
@@ -536,13 +552,11 @@ def flow_diagram(r: Dict[str, Any]) -> List[str]:
     out: List[str] = []
     number = 0
     for item in flow(r):
-        if out:
-            out += ["        │", "        ▼"]
         if item.get("step"):
+            out += _wrap(str(item["step"]), f" {CIRCLED[number % len(CIRCLED)]} ", "   ")
             number += 1
-            out += _wrap(str(item["step"]), f"{number}. ", "   ")
         for line in _flow_lines(item):
-            out += _wrap(line, "   " if item.get("step") else "", "   ")
+            out += _wrap(line, "   " if item.get("step") else " ", "   ")
     return [line.replace(HOLE, "[ ??? ]") for line in out]
 
 
@@ -625,39 +639,37 @@ def intake(root: Path, rid: str) -> str:
     r = next((x for x in load(root) if str(x["id"]).lower() == rid.lower()), None)
     if r is None:
         return f"No requirement {rid} on the board."
-    out = _wrap(label(r)) + (_wrap(r.get("title", "")) if r.get("name") else [])
+    name = str(r.get("name") or r.get("title", "")).upper() + (" [CRÍTICO]" if r.get("critical") is True else "")
+    out = _wrap(name)
+    if len(out[-1]) + len(str(r["id"])) < NARROW:
+        out[-1] += " " * (NARROW - len(out[-1]) - len(str(r["id"]))) + str(r["id"])
     if not examples(r) and not flow(r):
-        return "\n".join(out + _wrap("no flow or examples yet: write them in forgemyspec-board.yaml before "
-                                     "showing the form"))
+        return "\n".join(out + _wrap("ainda sem fluxo nem casos: escreva-os em forgemyspec-board.yaml antes de "
+                                     "mostrar o formulário"))
     state = approval(root, r)
-    out.append(f"status: {APPROVAL_TEXT[state]}")
+    out += [APPROVAL_TEXT[state], RULE]
     if flow(r):
-        out += ["", "FLOW"] + flow_diagram(r)
+        out += ["COMO FUNCIONA"] + flow_diagram(r) + [""]
     if examples(r):
-        out += ["", "EXAMPLES"]
+        out.append("CASOS")
     for n, e in enumerate(examples(r), 1):
-        out += _wrap(e.get("given", ""), f"{n}. ", "   ") + _wrap(e.get("then", ""), "   -> ", "      ") + [""]
-    if out[-1] != "":
-        out.append("")
-    questions = [q for q in r.get("questions") or [] if isinstance(q, dict) and q.get("ask")]
+        out += _wrap(e.get("given", ""), f" {n} ", "   ") + _wrap(e.get("then", ""), "   → ", "     ")
+    questions = [q for q in r.get("questions") or [] if isinstance(q, dict) and q.get("ask") and not q.get("answer")]
     if questions:
-        out.append("QUESTIONS")
+        out += ["", "PERGUNTAS"]
         for letter, q in zip("abcdefghij", questions):
-            out += _wrap(q["ask"], f"{letter}) ", "   ")
-            if q.get("answer"):
-                out += _wrap(q["answer"], "   = ", "     ")
-            else:
-                for n, option in enumerate(q.get("options") or [], 1):
-                    out += _wrap(option, f"   {n}. ", "      ")
-            out.append("")
-    if r.get("critical") is None:
-        out += ["CRITICAL?", "   1. yes, it cannot be wrong", "   2. no, common", ""]
+            out += _wrap(q["ask"], f" {letter}) ", "    ")
+            for n, option in enumerate(q.get("options") or [], 1):
+                out += _wrap(option, f"    {n}. ", "       ")
+        if r.get("critical") is None:
+            out += [" É crítico (não pode errar)?", "    1. sim", "    2. não"]
+    while out[-1] == "":
+        out.pop()
     if state == "holes":
-        out += ["TO FILL THE HOLE, REPLY", "   what goes in [ ??? ]"]
+        out += [RULE, "FALTA PREENCHER", " responda o que vai em [ ??? ]"]
     elif state != "approved":
-        out += ["TO APPROVE, REPLY", f"   aprovo {r['id']} {intake_hash(r)}", "",
-                "TO FIX, REPLY", "   the example number and", "   how it should be"]
-    return "\n".join(out).rstrip()
+        out += [RULE, f"CERTO?   aprovo {r['id']} {intake_hash(r)}", "ERRADO?  nº do caso + como é"]
+    return "\n".join(out)
 
 
 def hook_prompt(event: Dict[str, Any]) -> Dict[str, Any]:
@@ -745,7 +757,7 @@ def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
     if event.get("transcript_path"):
         (state_dir(root) / "session.json").write_text(json.dumps({"transcript_path": event["transcript_path"]}))
     if (root / BOARD_FILE).exists() and not event.get("stop_hook_active") \
-            and not re.search(r"ForgeMySpec · \d+ requirements", _last_reply(event)):
+            and not BOARD_MARK.search(_last_reply(event)):
         return {"decision": "block", "reason": STOP_MISSING.format(command=COMMAND)}
     text = prose(_last_reply(event))
     if (root / BOARD_FILE).exists() and not event.get("stop_hook_active") \
