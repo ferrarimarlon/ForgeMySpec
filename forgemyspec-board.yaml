@@ -332,7 +332,10 @@
   steps:
   - do: skill de especificação e agente dedicado vão junto no plugin
     check: 'test: test_board.BoardTests.test_the_spec_skill_and_its_agent_ship_with_the_plugin'
-    case: 2
+    case: [2, 4]
+  - do: requisito que chega sem modelo não tem como ser aprovado
+    check: 'test: test_board.BoardTests.test_a_form_without_a_model_cannot_be_approved_by_a_plain_yes'
+    case: 5
   - do: o harness acusa se o agente mexeu em qualquer coisa além do board
     check: 'test: test_board.BoardTests.test_the_spec_agent_may_change_the_board_and_nothing_else'
     case: 3
@@ -372,12 +375,17 @@
 - id: R15
   name: Blast por módulo
   status: done
-  files: ["src/forgemyspec/board.py", "tests/test_board.py"]
+  files: ["src/forgemyspec/blast.py"]
   steps:
   - do: árvore módulo > arquivo com % mudado, quem firma cada arquivo e o resumo
     check: 'test: test_board.BoardTests.test_blast_shows_modules_files_share_changed_and_who_signs_each'
     case: [1, 2, 3, 4, 5, 6, 7, 8]
-  - {do: mede desde o início do requisito em andamento; aparece no board só quando os arquivos mudaram, ok: true}
+  - do: mede desde o início do requisito em andamento; o requisito em foco firma primeiro; cabe em 44 colunas
+    check: 'test: test_board.BoardTests.test_blast_counts_from_the_start_of_the_requirement_and_the_one_in_focus_signs_first'
+    case: 1
+  - do: o arquivo do board fica fora do blast; módulo que cabe certinho aparece inteiro
+    check: 'test: test_board.BoardTests.test_blast_leaves_the_board_file_out_and_shows_whole_a_module_that_just_fits'
+    case: 4
   title: Blast - linhagem do que está mudando, por módulo, com ou sem especificação
   quote: Uma coisa que vai ser fenomenal, o Blast. Quando a gente tiver num projeto muito grande, a gente tem que ter uma linhagem do que ele tá tocando, num resumo, nesse prompt aqui, em hierarquia. E aí eu consigo ver a porcentagem do que está mudando em cada um dos módulos e se está firmado com uma especificação ou não.
   flow:

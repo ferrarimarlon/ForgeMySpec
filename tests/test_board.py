@@ -389,6 +389,50 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.blast_if_new(self.root), text)
         self.assertEqual(board.blast_if_new(self.root), "")
 
+    def test_blast_counts_from_the_start_of_the_requirement_and_the_one_in_focus_signs_first(self):
+        self._committed("""
+- id: R3
+  status: open
+  name: Um nome de requisito bem comprido para caber na linha
+  files: ["lib/*", "deep/*"]
+  examples:
+  - {given: cart, then: closes}
+- id: R4
+  status: open
+  name: Other
+  files: ["lib/a.py"]
+  examples:
+  - {given: x, then: y}
+""")
+        board.start(self.root, "R3")
+        (self.root / "lib" / "a.py").write_text("1\n2\n3\nX\n")
+        deep = self.root / "deep" / ("m" * 60)
+        deep.mkdir(parents=True)
+        (deep / "c.py").write_text("1\n")
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+        subprocess.run(git + ["add", "-A"], cwd=self.root, check=True)
+        subprocess.run(git + ["commit", "-qm", "work"], cwd=self.root, check=True)
+        lines = board.blast(self.root).splitlines()                     # committed after the start: still counted
+        self.assertEqual(lines[0], "BLAST · 2 arquivos · 2 módulos")
+        self.assertEqual(lines[1], "…" + "m" * 38 + " 100%")            # a long module keeps its end, in 44 columns
+        self.assertEqual(lines[2], "  c.py          100%  ~ Um nome de req… (R3)")
+        self.assertEqual(lines[4], "  a.py           40%  ~ Um nome de req… (R3)")  # R3 is in focus: before R4
+        self.assertEqual(max(len(line) for line in lines), board.NARROW)
+        board.start(self.root, "R4")
+        (self.root / "lib" / "a.py").write_text("1\n2\n3\nY\n")
+        self.assertIn("  a.py           40%  ~ Other (R4)", board.blast(self.root))
+
+    def test_blast_leaves_the_board_file_out_and_shows_whole_a_module_that_just_fits(self):
+        self._committed("")
+        with open(self.root / "forgemyspec-board.yaml", "a") as handle:
+            handle.write("# note\n")
+        self.assertEqual(board.blast(self.root), "")                    # the board is not code being changed
+        fits = self.root / ("k" * 39)
+        fits.mkdir()
+        (fits / "c.py").write_text("1\n")
+        lines = board.blast(self.root).splitlines()
+        self.assertEqual(lines[:2], ["BLAST · 1 arquivo · 1 módulo", "k" * 39 + " 100%"])
+
     def _model(self, body, more=""):
         (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
 - id: R5
