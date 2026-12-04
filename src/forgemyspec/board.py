@@ -59,7 +59,7 @@ EFFORT_NONE = "T   –  W   – "
 EFFORT_LINE = "  effort {effort} · {tokens} output tokens  (T = test runs, W = model writes)"
 CONTRACT = "  contract:  ✔ verified  ↻ stale  ✗ failed  ? claimed  · to do"
 FIELDS = {"quote": "you said", "done": "done", "evidence": "evidence", "waiting": "waiting", "next": "next"}
-APPROVE = re.compile(r"(?i)\b(?:aprovo|approve)\s+(R\d+)\s+\[([0-9a-f]{6})\]")
+APPROVE = re.compile(r"(?i)\b(?:aprovo|approve)\s+(R\d+)\s+\[?([0-9a-f]{6})\]?")
 REJECT = re.compile(r"(?i)\b(?:errado|errada|wrong)\b")
 APPROVAL_MARK = {"approved": " A✔", "waiting": " A?", "stale": " A↻", "rejected": " A✗"}
 APPROVAL_TEXT = {"approved": "approved by you", "waiting": "waiting for your approval",
@@ -357,7 +357,7 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
         if approvals.get(focus["id"]):
             state = approvals[focus["id"]]
             lines.append(f"  examples: {len(examples(focus))} · {APPROVAL_TEXT[state]}"
-                         + ("" if state == "approved" else f" · phrase: Aprovo {intake_tag(focus)}"))
+                         + ("" if state == "approved" else f" · reply: aprovo {focus['id']} {intake_hash(focus)}"))
     for r in waiting:
         lines.append(f"WAITING {r['id']} {_short(str(r['waiting']), 44)}")
     if active:
@@ -498,7 +498,7 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
         for rid, digest in APPROVE.findall(text):
             if rid.upper() != str(r["id"]).upper():
                 continue
-            if digest != current:
+            if digest.lower() != current:
                 state = "stale"
             else:
                 state = "rejected" if REJECT.search(text) else "approved"
@@ -506,29 +506,30 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
 
 
 def intake(root: Path, rid: str) -> str:
-    """What the form in the chat must show for one requirement."""
+    """The approval form for one requirement, as plain text: it must be readable in any client (terminal, Remote
+    Control, phone), so it is pasted whole in a code block. A drawn form is only an extra on top of it."""
     r = next((x for x in load(root) if str(x["id"]).lower() == rid.lower()), None)
     if r is None:
         return f"No requirement {rid} on the board."
-    out = [f"{r['id']} {r.get('title', '')}",
-           f"critical: {'yes' if r.get('critical') is True else 'no' if r.get('critical') is False else 'ask the user'}"]
-    questions = [q for q in r.get("questions") or [] if isinstance(q, dict) and q.get("ask")]
-    if questions:
-        out.append("open questions:")
-        for q in questions:
-            options = " | ".join(str(o) for o in q.get("options") or [])
-            answer = f"  -> {q['answer']}" if q.get("answer") else ""
-            out.append(f"  ? {q['ask']}" + (f"  ({options})" if options else "") + answer)
+    out = [f"{r['id']} {r.get('title', '')}"]
     if not examples(r):
-        out.append("examples: none yet. Write them in forgemyspec-board.yaml before showing the form.")
-        return "\n".join(out)
-    out.append("examples (the user marks each one right or wrong):")
+        return "\n".join(out + ["examples: none yet. Write them in forgemyspec-board.yaml before showing the form."])
+    out.append("examples:")
     for n, e in enumerate(examples(r), 1):
         out.append(f"  {n}. {e.get('given', '')} -> {e.get('then', '')}")
+    questions = [q for q in r.get("questions") or [] if isinstance(q, dict) and q.get("ask")]
+    if questions:
+        out.append("questions:")
+        for letter, q in zip("abcdefghij", questions):
+            options = "  ".join(f"({n}) {o}" for n, o in enumerate(q.get("options") or [], 1))
+            out.append(f"  {letter}) {q['ask']}" + (f"  = {q['answer']}" if q.get("answer") else f"  {options}"))
+    if r.get("critical") is None:
+        out.append("critical?  (1) yes, it cannot be wrong  (2) no, common")
     state = approval(root, r)
-    out.append(f"approval: {APPROVAL_TEXT[state]}")
+    out.append(f"status: {APPROVAL_TEXT[state]}")
     if state != "approved":
-        out.append(f"approval phrase (the value of the form's approve button, or typed by the user): Aprovo {intake_tag(r)}")
+        out.append(f"to approve, reply:  aprovo {r['id']} {intake_hash(r)}")
+        out.append("to fix, reply with the example number and how it should be")
     return "\n".join(out)
 
 

@@ -140,13 +140,40 @@
     check: 'cmd: grep -q "hook-prompt" .claude/settings.json'
   - do: skill and CLAUDE.md tell the model to open the form in the chat before working on a request
     check: 'cmd: grep -q "board intake" CLAUDE.md && grep -q "board intake" plugins/forgemyspec/skills/forgemyspec-board/SKILL.md'
+  - do: the form is plain text in a code block, readable over Remote Control; approval typed without brackets counts
+    check: 'test: test_board.BoardTests.test_approval_typed_on_a_phone_without_brackets_counts'
   - do: user tried the real form in the chat and the approval was recorded
   questions:
   - {ask: "Antes da sua aprovação, o que acontece se o Claude tentar escrever código?", options: ["Um hook bloqueia", "Só aparece aviso no board"]}
-  - {ask: "Pedidos sem comportamento novo (pergunta, consulta, push) abrem formulário?", options: ["Não, seguem direto", "Sim, sempre"]}
+  - {ask: "Pedidos sem comportamento novo (pergunta, consulta, push) abrem formulário?", options: ["Não, seguem direto", "Sim, sempre"], answer: "Não. Conversa fica separada; só o que ativa a especificação passa pelo formulário (R14)"}
   examples:
   - {given: "Você pede algo que muda comportamento", then: "o Claude abre o formulário no chat antes de escrever código"}
   - {given: "Você clica em Aprovo no formulário e envia", then: "o board mostra o requisito como aprovado por você"}
   - {given: "Um exemplo muda depois da sua aprovação", then: "a aprovação cai e o board pede outra"}
   - {given: "Você marca um exemplo como Errado e aprova na mesma mensagem", then: "não conta como aprovação"}
   - {given: "O Claude escreve a frase de aprovação numa resposta dele", then: "não conta, só vale mensagem enviada por você"}
+  - {given: "Você está no Remote Control ou no terminal, onde formulário desenhado não aparece", then: "o formulário chega como texto num bloco de código e você aprova digitando"}
+- id: R14
+  status: open
+  title: Especificação como skill acionável, com agente dedicado
+  quote: E aí você vai colocar isso como uma skill acionável. Coisas que a gente vai conversar fica separado. Coisas que ativarão a especificação vai bater nisso e um agente vai ficar focado nisso.
+  questions:
+  - {ask: "Quem ativa a especificação?", options: ["Só eu, chamando a skill", "Eu chamo, e o Claude também pode sugerir"]}
+  examples:
+  - {given: "Você conversa, pergunta ou pede uma consulta", then: "nada de formulário nem requisito novo, a conversa segue normal"}
+  - {given: "Você chama a skill de especificação com um pedido", then: "um agente dedicado explode o pedido em requisitos com exemplos e perguntas em aberto"}
+  - {given: "O agente dedicado termina", then: "ele só escreveu requisitos no board, não tocou em código"}
+  - {given: "O agente entrega os requisitos", then: "o formulário abre na conversa principal, porque o agente não consegue mostrar formulário nem receber a sua resposta"}
+- id: R15
+  status: open
+  title: Blast - linhagem do que está mudando, por módulo, com ou sem especificação
+  quote: Uma coisa que vai ser fenomenal, o Blast. Quando a gente tiver num projeto muito grande, a gente tem que ter uma linhagem do que ele tá tocando, num resumo, nesse prompt aqui, em hierarquia. E aí eu consigo ver a porcentagem do que está mudando em cada um dos módulos e se está firmado com uma especificação ou não.
+  questions:
+  - {ask: "A mudança é medida em relação a quê?", options: ["Ao último push (origin/main)", "Ao último commit", "Ao início do requisito em foco"]}
+  - {ask: "Quando o blast aparece?", options: ["Só quando eu pedir", "Em toda resposta que mudou arquivo"]}
+  examples:
+  - {given: "Há mudanças em dois módulos", then: "o blast mostra uma árvore módulo > arquivo com a porcentagem de linhas mudadas em cada nível"}
+  - {given: "Um arquivo mudado pertence a um requisito com exemplos aprovados por você", then: "ele aparece como firmado, com o id do requisito"}
+  - {given: "Um arquivo mudado não pertence a nenhum requisito", then: "ele aparece como sem especificação"}
+  - {given: "Um arquivo mudado pertence a um requisito ainda não aprovado", then: "ele aparece como especificação não aprovada"}
+  - {given: "O blast termina", then: "uma linha de resumo diz quanto da mudança total está firmado e quanto está sem especificação"}

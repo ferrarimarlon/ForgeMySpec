@@ -26,8 +26,9 @@ The `forgemyspec-default` agent (`plugins/forgemyspec/agents/forgemyspec-default
 
 The reply is the board. For each user request: add a requirement to `forgemyspec-board.yaml` (status, the user's
 words, checkable steps = its contract), run `PYTHONPATH=src python3 -m forgemyspec.board start R<n>`. When the
-request changes behaviour, first write `examples` (and `questions`, `critical`) in the requirement, show
-`board intake R<n>` as a form in the chat and wait until the user's own message approves it (`Aprovo R<n> [hash]`);
+request changes behaviour, first write `examples` (and `questions`, `critical`) in the requirement, paste
+`board intake R<n>` whole in a code block (text always; a drawn form is only an extra, it does not appear over
+Remote Control) and wait until the user's own message approves it (`aprovo R<n> <hash>`);
 never work on unapproved examples. Then work on it,
 run `verify` when steps have checks, and end the reply with the output of
 `PYTHONPATH=src python3 -m forgemyspec.board` (compact, 4-5 lines), whole, in a code block, plus at most one line of

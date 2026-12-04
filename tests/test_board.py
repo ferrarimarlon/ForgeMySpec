@@ -127,7 +127,7 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.approval(self.root, r), "waiting")
         form = board.intake(self.root, "R3")
         self.assertIn("1. cart 100 with a 20% coupon -> closes at 80", form)
-        self.assertIn("Aprovo " + board.intake_tag(r), form)
+        self.assertIn("aprovo R3 " + board.intake_hash(r), form)
         self.assertIn("R3! ", board.render(self.root))
         self.assertIn("A?", board.render(self.root))
 
@@ -140,6 +140,11 @@ class BoardTests(unittest.TestCase):
         self.assertIn("A✔", board.render(self.root))
         changed = self._with_examples(then="closes at 70")
         self.assertEqual(board.approval(self.root, changed), "stale")
+
+    def test_approval_typed_on_a_phone_without_brackets_counts(self):
+        r = self._with_examples()
+        board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo r3 " + board.intake_hash(r).upper()})
+        self.assertEqual(board.approval(self.root, r), "approved")
 
     def test_a_wrong_example_is_not_an_approval(self):
         r = self._with_examples()

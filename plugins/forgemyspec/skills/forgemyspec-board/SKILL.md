@@ -32,11 +32,12 @@ The reply is the board, not a running chat.
        - {given: "cart of R$ 100 with a 20% coupon", then: "closes at R$ 80"}
    ```
 
-   Then run `PYTHONPATH=src python3 -m forgemyspec.board intake R7` and show its content as a form in the chat:
-   with a widget tool (`show_widget`, elicitation form) when the app has one, else `AskUserQuestion`, else a plain
-   numbered list. One group per example ("Certo" / "Errado"), one per open question, one for critical or common
-   when not set, and a last group whose approve button has the value `Aprovo R7 [hash]` exactly as `intake`
-   prints it. Stop there and wait. The approval counts only when it arrives in a message the user sent (a hook
+   Then run `PYTHONPATH=src python3 -m forgemyspec.board intake R7` and paste its output whole, in a code block,
+   in the reply. That text is the form: it is the only thing sure to reach the user in every client (terminal,
+   Remote Control, phone). A drawn form (`show_widget`) or `AskUserQuestion` may be added on top, never instead:
+   over Remote Control they do not appear. Stop there and wait. The user approves by replying
+   `aprovo R7 <hash>` as the form says, or asks for a fix by example number. The approval counts only when it
+   arrives in a message the user sent (a hook
    records it; you cannot record it yourself). After the reply: write the answers into `questions[].answer`, fix
    any example marked wrong, add examples the answers call for, and show the form again if `intake` no longer
    says "approved by you". Start the work only when it does. Skip the form for questions, lookups and requests
