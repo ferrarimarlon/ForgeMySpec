@@ -586,6 +586,7 @@ def blast_data(root: Path) -> Dict[str, Any]:
     """Files changed since the requirement in focus started (since the last commit when nothing is in focus), each
     with its share of lines changed and the requirement whose `files` patterns cover it."""
     import fnmatch
+    harvest(root)  # an approval the user just gave counts before the files are marked
     reqs = load(root)
     focus = next((e for e in reversed(_ledger(root)) if e.get("event") == "board-focus"), None) or {}
     base = focus.get("head") if focus.get("head") and _git(root, "cat-file", "-t", focus["head"]) else "HEAD"
@@ -630,12 +631,13 @@ def blast(root: Path) -> str:
     out = [f"BLAST · {plural(len(files), 'arquivo', 'arquivos')} · {plural(len(data['modules']), 'módulo', 'módulos')}"]
     for module in sorted(data["modules"]):
         pct = f"{data['modules'][module]}%"
-        out.append(_short(module, NARROW - len(pct) - 1).ljust(NARROW - len(pct)) + pct)
+        room = NARROW - len(pct) - 1
+        out.append((module if len(module) <= room else "…" + module[-(room - 1):]).ljust(NARROW - len(pct)) + pct)
         for f in (x for x in files if x["module"] == module):
             owner = f["owner"]
             who = "sem spec" if owner is None else f"{owner.get('name') or owner.get('title', '')}"
             tail = "" if owner is None else f" ({owner['id']})"
-            left = f"  {_short(Path(f['name']).name, 16):<16} {f['pct']:>3}%  {BLAST_MARK[f['state']]} "
+            left = f"  {_short(Path(f['name']).name, 13):<13} {f['pct']:>3}%  {BLAST_MARK[f['state']]} "
             out.append(left + _short(who, NARROW - len(left) - len(tail)) + tail)
     total = sum(f["changed"] for f in files) or 1
     share = {k: round(100 * sum(f["changed"] for f in files if f["state"] == k) / total) for k in BLAST_MARK}
