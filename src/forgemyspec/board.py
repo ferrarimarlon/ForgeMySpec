@@ -68,6 +68,8 @@ FIELDS = {"quote": "you said", "done": "done", "evidence": "evidence", "waiting"
 APPROVE = re.compile(r"(?i)\b(?:aprovo|approve)\s+(R\d+)\s+\[?([0-9a-f]{6})\]?")
 REJECT = re.compile(r"(?i)\b(?:errado|errada|wrong)\b")
 APPROVAL_MARK = {"approved": " A✔", "waiting": " A?", "stale": " A↻", "rejected": " A✗"}
+PLAIN_YES = re.compile(r"(?i)^\W*(?:aprovad[oa]|aprovo|approved?)\W*$")  # a bare yes: approves the form last shown
+FORM_LINE = re.compile(r"CERTO\?\s+aprovo\s+(R\d+)\s+([0-9a-f]{6})")
 HOLE = "???"
 APPROVAL_TEXT = {"holes": "tem um buraco para preencher", "approved": "aprovado por você",
                  "waiting": "falta você aprovar", "stale": "mudou, aprove de novo",
@@ -643,16 +645,22 @@ def harvest(root: Path) -> int:
         return 0
     seen = {e.get("uuid") for e in _ledger(root) if e.get("event") == "user-approval"}
     found = 0
+    shown: Optional[Tuple[str, str]] = None  # the form last printed in the session: what a bare "aprovado" refers to
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if not APPROVE.search(line):
+        if not APPROVE.search(line) and not re.search(r"(?i)aprovad|approved", line):
             continue
         try:
             entry = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if entry.get("type") != "user" or entry.get("isSidechain") or entry.get("uuid") in seen:
+        if entry.get("type") != "user" or entry.get("isSidechain"):
             continue
         result, content = entry.get("toolUseResult"), (entry.get("message") or {}).get("content")
+        forms = FORM_LINE.findall(str(result.get("stdout", ""))) if isinstance(result, dict) else []
+        if forms:
+            shown = forms[-1]
+        if entry.get("uuid") in seen:
+            continue
         if isinstance(result, dict) and isinstance(result.get("questions"), list) \
                 and isinstance(result.get("answers"), dict):
             text = " · ".join(str(v) for v in result["answers"].values())
@@ -663,6 +671,8 @@ def harvest(root: Path) -> int:
             text = "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
         else:
             continue
+        if shown and PLAIN_YES.match(text) and not (isinstance(result, dict)):
+            text = f"aprovo {shown[0]} {shown[1]} (the user said: {text.strip()})"
         if APPROVE.search(text):
             _append_ledger(root, {"event": "user-approval", "text": text[:4000], "uuid": entry.get("uuid"),
                                   "ts": entry.get("timestamp") or _now()})
@@ -788,6 +798,67 @@ def _last_user_text(event: Dict[str, Any]) -> str:
     return ""
 
 
+PRINTED_FILE = "printed.json"
+STOP_EDITED = ("The {what} in the reply is not what the harness printed. Run `{command}{arg}` again and paste its "
+               "output whole, unchanged, in one code block. Do not retype, shorten or translate it.")
+STOP_COVERED = ("A form was shown and a question dialog was opened in the same turn: the dialog hides the form. "
+                "Show the form whole again as the only box of the reply and let the user answer by typing.")
+
+
+def _remember(root: Path, kind: str, text: str) -> str:
+    """Keeps what the harness last printed (board, form, test box): the Stop hook compares the reply against it."""
+    path = state_dir(root) / PRINTED_FILE
+    saved = _read_json(path) or {}
+    saved[kind] = text
+    path.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    return text
+
+
+def _same(text: str) -> str:
+    return "\n".join(line.rstrip() for line in text.strip().splitlines())
+
+
+def edited(root: Path, reply: str) -> Optional[str]:
+    """The reason to send the reply back when its box is not the harness output, whole; None when it is."""
+    saved = _read_json(state_dir(root) / PRINTED_FILE) or {}
+    if not saved:
+        return None
+    reply = _same(reply)
+    has = lambda kind: bool(saved.get(kind)) and _same(saved[kind]) in reply  # noqa: E731
+    if "CERTO?" in reply or "FALTA PREENCHER" in reply:
+        return None if has("form") else STOP_EDITED.format(what="form", command=COMMAND, arg=" intake R<n>")
+    return None if has("board") or has("test") else STOP_EDITED.format(what="board", command=COMMAND, arg="")
+
+
+def covered(event: Dict[str, Any]) -> bool:
+    """True when, since the user's last message, a form was written and a question dialog opened after it."""
+    try:
+        lines = Path(event.get("transcript_path") or "").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False
+    form = hit = False
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        content = (entry.get("message") or {}).get("content")
+        if entry.get("type") == "user" and entry.get("toolUseResult") is None and not entry.get("isMeta") \
+                and not (isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_result"
+                                                           for b in content)):
+            form = hit = False  # the user spoke: a new turn
+        if entry.get("type") != "assistant" or not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "text" and "CERTO?" in block.get("text", ""):
+                form = True
+            if block.get("type") == "tool_use" and block.get("name") == "AskUserQuestion" and form:
+                hit = True
+    return hit
+
+
 def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
     """Remembers the session transcript; a reply without the board is sent back once to paste it."""
     root = find_root(event.get("cwd"))
@@ -798,6 +869,10 @@ def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
     if (root / BOARD_FILE).exists() and not event.get("stop_hook_active") \
             and not BOARD_MARK.search(_last_reply(event)):
         return {"decision": "block", "reason": STOP_MISSING.format(command=COMMAND)}
+    if not event.get("stop_hook_active"):
+        reason = STOP_COVERED if covered(event) else edited(root, _last_reply(event))
+        if reason:
+            return {"decision": "block", "reason": reason}
     text = prose(_last_reply(event))
     if (root / BOARD_FILE).exists() and not event.get("stop_hook_active") \
             and (len(text) > PROSE_LINES or sum(len(line) for line in text) > PROSE_CHARS) \
@@ -827,19 +902,19 @@ def main(argv: List[str]) -> int:
         print(detail(root, rid))
         return 0
     if argv[:1] in (["test"], ["testa"]) and len(argv) == 2:
-        print(test_box(root, argv[1], progress_to=sys.stderr))
+        print(_remember(root, "test", test_box(root, argv[1], progress_to=sys.stderr)))
         return 0
     if argv[:1] == ["start"] and len(argv) == 2:
         start(root, argv[1])
         print(detail(root, argv[1]))
         return 0
     if argv[:1] == ["intake"] and len(argv) == 2:
-        print(intake(root, argv[1]))
+        print(_remember(root, "form", intake(root, argv[1])))
         return 0
     if argv[:1] == ["full"]:
         print(render(root, full=True))
         return 0
-    print(detail(root, argv[0]) if argv else render(root))
+    print(detail(root, argv[0]) if argv else _remember(root, "board", render(root)))
     return 0
 
 

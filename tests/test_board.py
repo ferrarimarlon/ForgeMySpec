@@ -286,6 +286,52 @@ class BoardTests(unittest.TestCase):
         self.assertIn("SEM TESTE", board.test_box(self.root, "R2"))
         self.assertNotIn("PASSOU", board.test_box(self.root, "R2"))
 
+    def test_a_plain_aprovado_approves_the_form_last_shown_and_nothing_else(self):
+        r = self._with_examples()
+        transcript = self.root / "t.jsonl"
+        board.hook_stop({"cwd": str(self.root), "transcript_path": str(transcript), "stop_hook_active": True})
+        said = lambda uuid, text: json.dumps({"type": "user", "uuid": uuid, "message": {"content": text}})
+        transcript.write_text(said("u1", "Aprovado.") + "\n")
+        self.assertEqual(board.harvest(self.root), 0)
+        form = {"type": "user", "uuid": "u2", "toolUseResult": {"stdout": board.intake(self.root, "R3")},
+                "message": {"content": [{"type": "tool_result", "content": "x"}]}}
+        with open(transcript, "a") as handle:
+            handle.write(json.dumps(form) + "\n" + said("u3", "aprovado, mas muda o caso 2") + "\n")
+        self.assertEqual(board.harvest(self.root), 0)
+        with open(transcript, "a") as handle:
+            handle.write(said("u4", "Aprovado.") + "\n")
+        self.assertEqual(board.harvest(self.root), 1)
+        self.assertEqual(board.approval(self.root, r), "approved")
+        self.assertEqual(board.approval(self.root, self._with_examples(then="closes at 70")), "stale")
+
+    def _reply(self, *boxes):
+        return {"cwd": str(self.root), "last_assistant_message": "\n".join("```\n%s\n```" % b for b in boxes)}
+
+    def test_a_board_or_form_retyped_by_hand_sends_the_reply_back(self):
+        self._with_examples()
+        real = board._remember(self.root, "board", board.render(self.root))
+        form = board._remember(self.root, "form", board.intake(self.root, "R3"))
+        self.assertEqual(board.hook_stop(self._reply(real)), {})
+        self.assertEqual(board.hook_stop(self._reply(form + "\n" + real.splitlines()[-1])), {})
+        retyped = real.replace("FALTA VOCÊ APROVAR", "WAITING")
+        self.assertIn("not what the harness printed", board.hook_stop(self._reply(retyped))["reason"])
+        short = "\n".join(line for line in form.splitlines() if "expired" not in line) + "\n" + real.splitlines()[-1]
+        self.assertIn("form", board.hook_stop(self._reply(short))["reason"])
+        box = board._remember(self.root, "test", board.test_box(self.root, "R1"))
+        self.assertEqual(board.hook_stop(self._reply(box)), {})
+
+    def test_a_dialog_opened_over_a_form_sends_the_reply_back(self):
+        transcript = self.root / "t.jsonl"
+        turn = [{"type": "user", "message": {"content": "faz"}},
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": "CERTO?   aprovo R3 abcdef"}]}},
+                {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "AskUserQuestion"}]}}]
+        transcript.write_text("\n".join(json.dumps(e) for e in turn) + "\n")
+        event = {"cwd": str(self.root), "transcript_path": str(transcript), "last_assistant_message": "feitos 1 de 2"}
+        self.assertIn("hides the form", board.hook_stop(event)["reason"])
+        with open(transcript, "a") as handle:
+            handle.write(json.dumps({"type": "user", "message": {"content": "aprovado"}}) + "\n")
+        self.assertEqual(board.hook_stop(event), {})
+
 
 if __name__ == "__main__":
     unittest.main()
