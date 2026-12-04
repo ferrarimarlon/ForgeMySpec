@@ -182,7 +182,7 @@
     check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 42a294a origin/main'
 - id: R12
   name: Dafny só no crítico
-  status: doing
+  status: done
   title: ForgeMySpec 2 - Dafny only for critical code, humano no loop
   quote: Eu quero um projeto, esse Forge mais spec, nesses mesmos moldes, mas implementado em Dafny. Os trechos que não podem errar. Quando for uma funcionalidade crítica, ele vai implementar no Dafny, deixar essa visibilidade no requisito, e pegar carona na autocompactação mais frequente, sempre colocando primeiro o requisito que está implementando, com hooks. Garantir que um requisito seja implementado sem erro. Se a IA implementar o teste errado ou o Dafny errado, ela consegue bypassar. O humano tem que ficar no loop.
   critical: true
@@ -192,7 +192,7 @@
   - aprovado só quando a sua última mensagem sobre ele traz o hash do formulário de agora e não diz errado
   - hash de um formulário que já mudou pede aprovação de novo
   - hash certo com a palavra errado é caso marcado errado, não aprovação
-  files: ["src/forgemyspec/critical.py", "dafny/*.dfy"]
+  files: ["src/forgemyspec/critical.py", "src/forgemyspec/proved/__init__.py", "src/forgemyspec/proved/approval/module_.py", "dafny/*.dfy"]
   steps:
   - do: crítico fecha só com Dafny verificado e contrato aprovado; a marca aparece no requisito
     check: 'test: test_board.BoardTests.test_critical_code_closes_only_with_dafny_verified_and_the_contract_approved'
@@ -213,8 +213,10 @@
     check: 'test: test_board.BoardTests.test_the_dafny_file_can_be_written_before_the_approval_and_other_code_cannot'
   - do: 'primeiro trecho: a regra de aprovação provada em Dafny'
     check: 'dafny: dafny/approval.dfy'
-  - do: o board usa a regra de aprovação que o Dafny provou
-  next: você aprova o contrato da aprovação; depois vem o corpo em Dafny e a ligação com o board
+  - do: o board decide a aprovação com a regra que o Dafny provou
+    check: 'test: test_board.BoardTests.test_the_board_decides_approval_with_the_rule_dafny_proved'
+  - do: o Python que o board roda é o que o Dafny gera da prova
+    check: 'test: test_board.BoardTests.test_the_python_the_board_runs_is_what_dafny_generates_from_the_proof'
   flow:
   - {in: ["o requisito que está sendo implementado"]}
   - step: É CRÍTICO?

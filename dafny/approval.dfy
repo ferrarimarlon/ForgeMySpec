@@ -11,3 +11,11 @@ function Decide(current: string, said: seq<Message>): State
   ensures |said| > 0 && said[|said| - 1].hash != current ==> Decide(current, said) == Stale
   ensures |said| > 0 && said[|said| - 1] == Message(current, true) ==> Decide(current, said) == Rejected
   ensures Decide(current, said) == Approved <==> |said| > 0 && said[|said| - 1] == Message(current, false)
+{
+  if |said| == 0 then Waiting
+  else
+    var last := said[|said| - 1];
+    if last.hash != current then Stale
+    else if last.wrong then Rejected
+    else Approved
+}

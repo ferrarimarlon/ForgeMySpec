@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 
-from . import critical
+from . import critical, proved
 
 BOARD_FILE = Path("forgemyspec-board.yaml")
 STATE_DIR = Path(".forgemyspec") / "state"
@@ -75,6 +75,8 @@ APPROVAL_TEXT = {"holes": "tem um buraco para preencher", "approved": "aprovado 
                  "waiting": "falta você aprovar", "stale": "mudou, aprove de novo",
                  "rejected": "você marcou um caso errado", "sim": "travado pelo simulador",
                  "tampered": "check alterado depois da aprovação"}
+APPROVAL_STATE = {"State_Waiting": "waiting", "State_Stale": "stale", "State_Rejected": "rejected",
+                  "State_Approved": "approved"}
 BOARD_MARK = re.compile(r"feitos \d+ de \d+|ForgeMySpec · \d+ requi\w+")  # the line the Stop hook looks for
 RULE = "━" * NARROW
 CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
@@ -812,19 +814,17 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
         return "holes"
     if "model" in r and simulation(root, r)["verdict"] in ("travado", "conflito"):
         return "sim"
-    current, state, approved_at = intake_hash(r), "waiting", ""
+    rule = proved.rule("approval")   # dafny/approval.dfy: the decision itself is the code Dafny proved
+    said, approved_at = [], ""
     for entry in _ledger(root):
         if entry.get("event") != "user-approval":
             continue
         text = str(entry.get("text", ""))
         for rid, digest in APPROVE.findall(text):
-            if rid.upper() != str(r["id"]).upper():
-                continue
-            if digest.lower() != current:
-                state = "stale"
-            else:
-                state = "rejected" if REJECT.search(text) else "approved"
+            if rid.upper() == str(r["id"]).upper():
+                said.append(rule.Message_Message(digest.lower(), bool(REJECT.search(text))))
                 approved_at = str(entry.get("ts", ""))
+    state = APPROVAL_STATE[type(rule.default__.Decide(intake_hash(r), said)).__name__]
     return _locked(root, r, approved_at) if state == "approved" else state
 
 

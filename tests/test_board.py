@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from support import SRC  # noqa: F401  (puts src on sys.path)
@@ -692,6 +693,29 @@ DAFNY  contract: ["só fica quem é maior que dez"]
         write = lambda name: board.hook_pre({"cwd": str(self.root), "tool_input": {"file_path": str(self.root / name)}})
         self.assertEqual(write("dafny/keep.dfy"), {})
         self.assertEqual(write("code.py")["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_the_board_decides_approval_with_the_rule_dafny_proved(self):
+        from forgemyspec import proved
+        rule = proved.rule("approval")
+        said = lambda *pairs: [rule.Message_Message(h, wrong) for h, wrong in pairs]
+        decide = lambda *pairs: type(rule.default__.Decide("abc123", said(*pairs))).__name__
+        self.assertEqual(decide(), "State_Waiting")
+        self.assertEqual(decide(("abc123", False)), "State_Approved")
+        self.assertEqual(decide(("abc123", False), ("000000", False)), "State_Stale")
+        self.assertEqual(decide(("000000", False), ("abc123", True)), "State_Rejected")
+        r = self._with_examples()
+        with unittest.mock.patch.object(rule.default__, "Decide", return_value=rule.State_Rejected()):
+            with unittest.mock.patch("forgemyspec.proved.rule", return_value=rule):
+                self.assertEqual(board.approval(self.root, r), "rejected")   # the board asks the rule, nothing else
+
+    @unittest.skipUnless(shutil.which("dafny"), "dafny not installed")
+    def test_the_python_the_board_runs_is_what_dafny_generates_from_the_proof(self):
+        from forgemyspec import proved
+        repo = Path(__file__).resolve().parents[1]
+        self.assertEqual(proved.generated(repo, "approval"), proved.current("approval"))
+        (self.root / "dafny").mkdir()
+        (self.root / "dafny" / "bad.dfy").write_text("function F(x: int): int\n  ensures F(x) > x\n{ x }\n")
+        self.assertIsNone(proved.generated(self.root, "bad"))               # not proved, nothing to run
 
 
 if __name__ == "__main__":
