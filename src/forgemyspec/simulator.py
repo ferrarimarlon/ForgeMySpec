@@ -270,7 +270,9 @@ def _simulate(reqs: List[Dict[str, Any]], r: Dict[str, Any]) -> Dict[str, Any]:
             f" {ask}  ({len(solutions)} → {worst})"]}
     lines = [title] + flow + ["FECHOU · 1 saída possível" if names else "FECHOU · nada em aberto"]
     lines += [f" {k}: {v}" for k, v in (solutions[0] if solutions else {}).items()]
-    return {"verdict": "fechou", "lines": lines + _outcomes(sound, domains, free)}
+    own = [name for name in free if name in (model.get("terms") or {})]  # the cases shown are this requirement's own
+    return {"verdict": "fechou", "lines": lines + _outcomes([rule for rule in sound if rule["id"] == r["id"]],
+                                                            domains, own)}
 
 
 def _conflict(case: Dict[str, Any], a: Dict[str, Any], b: Dict[str, Any]) -> List[str]:
