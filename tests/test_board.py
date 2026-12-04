@@ -109,6 +109,43 @@ class BoardTests(unittest.TestCase):
         self.assertIn("board ran 2", board.render(self.root, full=True))
         self.assertNotIn("board ran", board.render(self.root, full=True))
 
+    def _with_examples(self, then="closes at 80"):
+        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+- id: R3
+  status: open
+  title: Coupon
+  critical: true
+  examples:
+  - {given: cart 100 with a 20% coupon, then: THEN}
+  - {given: expired coupon, then: refused}
+""".replace("THEN", then))
+        return next(r for r in board.load(self.root) if r["id"] == "R3")
+
+    def test_examples_wait_for_the_users_approval(self):
+        r = self._with_examples()
+        self.assertIsNone(board.approval(self.root, board.load(self.root)[0]))
+        self.assertEqual(board.approval(self.root, r), "waiting")
+        form = board.intake(self.root, "R3")
+        self.assertIn("1. cart 100 with a 20% coupon -> closes at 80", form)
+        self.assertIn("Aprovo " + board.intake_tag(r), form)
+        self.assertIn("R3! ", board.render(self.root))
+        self.assertIn("A?", board.render(self.root))
+
+    def test_approval_comes_only_from_the_users_message_and_goes_stale_when_examples_change(self):
+        r = self._with_examples()
+        board.hook_prompt({"cwd": str(self.root), "prompt": "looks fine to me"})
+        self.assertEqual(board.approval(self.root, r), "waiting")
+        board.hook_prompt({"cwd": str(self.root), "prompt": "Caso 1: Certo · Aprovacao: Aprovo " + board.intake_tag(r)})
+        self.assertEqual(board.approval(self.root, r), "approved")
+        self.assertIn("A✔", board.render(self.root))
+        changed = self._with_examples(then="closes at 70")
+        self.assertEqual(board.approval(self.root, changed), "stale")
+
+    def test_a_wrong_example_is_not_an_approval(self):
+        r = self._with_examples()
+        board.hook_prompt({"cwd": str(self.root), "prompt": "Caso 2: Errado · Aprovo " + board.intake_tag(r)})
+        self.assertEqual(board.approval(self.root, r), "rejected")
+
     def test_stop_hook_sends_a_reply_without_the_board_back_once(self):
         event = {"cwd": str(self.root), "last_assistant_message": "done, no board"}
         self.assertEqual(board.hook_stop(event)["decision"], "block")

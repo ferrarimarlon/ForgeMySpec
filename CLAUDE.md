@@ -25,7 +25,10 @@ The `forgemyspec-default` agent (`plugins/forgemyspec/agents/forgemyspec-default
 ## Conversation Board
 
 The reply is the board. For each user request: add a requirement to `forgemyspec-board.yaml` (status, the user's
-words, checkable steps = its contract), run `PYTHONPATH=src python3 -m forgemyspec.board start R<n>`, work on it,
+words, checkable steps = its contract), run `PYTHONPATH=src python3 -m forgemyspec.board start R<n>`. When the
+request changes behaviour, first write `examples` (and `questions`, `critical`) in the requirement, show
+`board intake R<n>` as a form in the chat and wait until the user's own message approves it (`Aprovo R<n> [hash]`);
+never work on unapproved examples. Then work on it,
 run `verify` when steps have checks, and end the reply with the output of
 `PYTHONPATH=src python3 -m forgemyspec.board` (compact, 4-5 lines), whole, in a code block, plus at most one line of
 text. Explain only when the user asks ("abre R<n>" → `python3 -m forgemyspec.board R<n>`; "board completo" →

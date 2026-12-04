@@ -21,6 +21,27 @@ The reply is the board, not a running chat.
      next: "what happens next"
    ```
 
+   **Intake form, before any work.** A prompt is open and error-prone, so the user approves concrete examples in the
+   chat instead of editing files. For a request that changes behaviour, also write in the requirement:
+
+   ```yaml
+     critical: true          # omit to ask the user in the form; critical = code that cannot be wrong
+     questions:              # what the prompt left open; never assume, ask
+       - {ask: "What happens with two coupons?", options: ["Only the larger", "Sum both", "Refuse the second"]}
+     examples:               # behaviour in the user's language, one line each
+       - {given: "cart of R$ 100 with a 20% coupon", then: "closes at R$ 80"}
+   ```
+
+   Then run `PYTHONPATH=src python3 -m forgemyspec.board intake R7` and show its content as a form in the chat:
+   with a widget tool (`show_widget`, elicitation form) when the app has one, else `AskUserQuestion`, else a plain
+   numbered list. One group per example ("Certo" / "Errado"), one per open question, one for critical or common
+   when not set, and a last group whose approve button has the value `Aprovo R7 [hash]` exactly as `intake`
+   prints it. Stop there and wait. The approval counts only when it arrives in a message the user sent (a hook
+   records it; you cannot record it yourself). After the reply: write the answers into `questions[].answer`, fix
+   any example marked wrong, add examples the answers call for, and show the form again if `intake` no longer
+   says "approved by you". Start the work only when it does. Skip the form for questions, lookups and requests
+   with no behaviour to get wrong.
+
 2. The steps are the requirement's **contract**. Mark the requirement being worked on, so every action counts
    toward it (harness runs against model writes, and output tokens):
 

@@ -12,6 +12,8 @@ Usage (from the project root):
   python3 -m forgemyspec.board R7              one requirement in full
   python3 -m forgemyspec.board start R7        mark the requirement being worked on
   python3 -m forgemyspec.board verify [R7]     run the checks
+  python3 -m forgemyspec.board intake R7       what the approval form in the chat must show
+  python3 -m forgemyspec.board hook-prompt     Claude Code UserPromptSubmit hook: records the user's approval
   python3 -m forgemyspec.board hook-stop       Claude Code Stop hook: a reply without the board goes back once
 """
 
@@ -57,6 +59,11 @@ EFFORT_NONE = "T   –  W   – "
 EFFORT_LINE = "  effort {effort} · {tokens} output tokens  (T = test runs, W = model writes)"
 CONTRACT = "  contract:  ✔ verified  ↻ stale  ✗ failed  ? claimed  · to do"
 FIELDS = {"quote": "you said", "done": "done", "evidence": "evidence", "waiting": "waiting", "next": "next"}
+APPROVE = re.compile(r"(?i)\b(?:aprovo|approve)\s+(R\d+)\s+\[([0-9a-f]{6})\]")
+REJECT = re.compile(r"(?i)\b(?:errado|errada|wrong)\b")
+APPROVAL_MARK = {"approved": " A✔", "waiting": " A?", "stale": " A↻", "rejected": " A✗"}
+APPROVAL_TEXT = {"approved": "approved by you", "waiting": "waiting for your approval",
+                 "stale": "changed after your approval, approve again", "rejected": "you marked an example wrong"}
 STOP_MISSING = ("The reply has no requirements board. Run `{command}` and paste its output whole, in a code block, "
                 "at the end of the reply.")
 
@@ -327,7 +334,7 @@ def refresh(root: Path, budget: float = REFRESH_SECONDS) -> int:
 def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[str, int], refreshed: int,
              act: Dict[str, Any], focus: Optional[Dict[str, Any]], waiting: List[Dict[str, Any]],
              active: List[Dict[str, Any]], states_by_req: Dict[str, List[str]], progress_of: Any,
-             unverified: List[str], changed: List[str]) -> str:
+             unverified: List[str], changed: List[str], approvals: Dict[str, Optional[str]]) -> str:
     """The default board: four lines, a fraction of the tokens of the full one. The first line keeps the
     'ForgeMySpec · N requirements' marker the Stop hook looks for."""
     steps = len(every)
@@ -347,11 +354,16 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
             lines.append(f"  you said: {_short(str(focus['quote']), 140)}")
         if focus.get("next"):
             lines.append(f"  next: {_short(str(focus['next']), 100)}")
+        if approvals.get(focus["id"]):
+            state = approvals[focus["id"]]
+            lines.append(f"  examples: {len(examples(focus))} · {APPROVAL_TEXT[state]}"
+                         + ("" if state == "approved" else f" · phrase: Aprovo {intake_tag(focus)}"))
     for r in waiting:
         lines.append(f"WAITING {r['id']} {_short(str(r['waiting']), 44)}")
     if active:
-        lines.append(" | ".join(f"{ICON[r.get('status', 'open')]}{r['id']} {progress_of(r)}% {_marks(states_by_req[r['id']])}"
-                                for r in active))
+        lines.append(" | ".join(f"{ICON[r.get('status', 'open')]}{r['id']}{'!' if r.get('critical') is True else ''} "
+                                f"{progress_of(r)}% {_marks(states_by_req[r['id']])}"
+                                f"{APPROVAL_MARK.get(approvals.get(r['id']) or '', '')}" for r in active))
     if unverified:
         lines.append("done without a check: " + ", ".join(str(i) for i in unverified))
     if changed:
@@ -417,7 +429,8 @@ def render(root: Path, full: bool = False) -> str:
     changed = _changed(root, reqs)
     if not full:
         return _compact(counts, total, every, rest, refreshed, act, focus, waiting, active, states_by_req,
-                        progress_of=lambda r: progress(r, results, fp), unverified=unverified, changed=changed)
+                        progress_of=lambda r: progress(r, results, fp), unverified=unverified, changed=changed,
+                        approvals={r["id"]: approval(root, r) for r in reqs})
     if changed:
         lines += ["", "changed:"] + [f"{ICON[by_id[i].get('status', 'open')]} {i} {by_id[i].get('title', '')}"
                                      for i in changed]
@@ -444,7 +457,87 @@ def detail(root: Path, rid: str) -> str:
     for key, label in FIELDS.items():
         if r.get(key):
             out.append(f"  {label}: {r[key]}")
+    if r.get("critical") is True:
+        out.append("  critical: yes")
+    if examples(r):
+        out.append(f"  examples ({APPROVAL_TEXT[approval(root, r)]}):")
+        out += [f"    {n}. {e.get('given', '')} -> {e.get('then', '')}" for n, e in enumerate(examples(r), 1)]
     return "\n".join(out)
+
+
+# ---------------------------------------------------------------------------
+# Intake: examples the user approves in the chat, before any work
+# ---------------------------------------------------------------------------
+
+
+def examples(r: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [e for e in r.get("examples") or [] if isinstance(e, dict) and e.get("given")]
+
+
+def intake_hash(r: Dict[str, Any]) -> str:
+    """Binds an approval to the exact examples: any change to them gives another hash."""
+    body = [str(r.get("title", "")), [[str(e.get("given", "")), str(e.get("then", ""))] for e in examples(r)]]
+    return hashlib.sha256(json.dumps(body, ensure_ascii=False).encode("utf-8")).hexdigest()[:6]
+
+
+def intake_tag(r: Dict[str, Any]) -> str:
+    return f"{r['id']} [{intake_hash(r)}]"
+
+
+def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
+    """approved | waiting | stale | rejected, or None when the requirement has no examples.
+
+    Only a message the user sent counts: the UserPromptSubmit hook records it, the model cannot send one."""
+    if not examples(r):
+        return None
+    current, state = intake_hash(r), "waiting"
+    for entry in _ledger(root):
+        if entry.get("event") != "user-approval":
+            continue
+        text = str(entry.get("text", ""))
+        for rid, digest in APPROVE.findall(text):
+            if rid.upper() != str(r["id"]).upper():
+                continue
+            if digest != current:
+                state = "stale"
+            else:
+                state = "rejected" if REJECT.search(text) else "approved"
+    return state
+
+
+def intake(root: Path, rid: str) -> str:
+    """What the form in the chat must show for one requirement."""
+    r = next((x for x in load(root) if str(x["id"]).lower() == rid.lower()), None)
+    if r is None:
+        return f"No requirement {rid} on the board."
+    out = [f"{r['id']} {r.get('title', '')}",
+           f"critical: {'yes' if r.get('critical') is True else 'no' if r.get('critical') is False else 'ask the user'}"]
+    questions = [q for q in r.get("questions") or [] if isinstance(q, dict) and q.get("ask")]
+    if questions:
+        out.append("open questions:")
+        for q in questions:
+            options = " | ".join(str(o) for o in q.get("options") or [])
+            answer = f"  -> {q['answer']}" if q.get("answer") else ""
+            out.append(f"  ? {q['ask']}" + (f"  ({options})" if options else "") + answer)
+    if not examples(r):
+        out.append("examples: none yet. Write them in forgemyspec-board.yaml before showing the form.")
+        return "\n".join(out)
+    out.append("examples (the user marks each one right or wrong):")
+    for n, e in enumerate(examples(r), 1):
+        out.append(f"  {n}. {e.get('given', '')} -> {e.get('then', '')}")
+    state = approval(root, r)
+    out.append(f"approval: {APPROVAL_TEXT[state]}")
+    if state != "approved":
+        out.append(f"approval phrase (the value of the form's approve button, or typed by the user): Aprovo {intake_tag(r)}")
+    return "\n".join(out)
+
+
+def hook_prompt(event: Dict[str, Any]) -> Dict[str, Any]:
+    """UserPromptSubmit hook: keeps the user's own message when it approves a requirement's examples."""
+    text = event.get("prompt")
+    if isinstance(text, str) and APPROVE.search(text):
+        _append_ledger(find_root(event.get("cwd")), {"event": "user-approval", "text": text[:4000], "ts": _now()})
+    return {}
 
 
 # ---------------------------------------------------------------------------
@@ -485,12 +578,12 @@ def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def main(argv: List[str]) -> int:
-    if argv[:1] == ["hook-stop"]:
+    if argv[:1] in (["hook-stop"], ["hook-prompt"]):
         try:
             event = json.loads(sys.stdin.read() or "{}")
         except json.JSONDecodeError:
             event = {}
-        print(json.dumps(hook_stop(event)))
+        print(json.dumps(hook_stop(event) if argv[0] == "hook-stop" else hook_prompt(event)))
         return 0
     root = find_root()
     if argv[:1] == ["verify"]:
@@ -502,6 +595,9 @@ def main(argv: List[str]) -> int:
     if argv[:1] == ["start"] and len(argv) == 2:
         start(root, argv[1])
         print(detail(root, argv[1]))
+        return 0
+    if argv[:1] == ["intake"] and len(argv) == 2:
+        print(intake(root, argv[1]))
         return 0
     if argv[:1] == ["full"]:
         print(render(root, full=True))
