@@ -179,7 +179,7 @@
   - do: o harness acusa se o agente mexeu em qualquer coisa além do board
     check: 'test: test_board.BoardTests.test_the_spec_agent_may_change_the_board_and_nothing_else'
   - {do: "conversa não vira requisito; pedido vira (depende do julgamento do Claude)", ok: true}
-  - {do: rodar a skill de verdade num pedido novo, do começo ao fim}
+  - {do: "rodou de verdade no pedido das sets: 4 requisitos, só o board mudou", ok: true}
   title: Especificação como skill acionável, com agente dedicado
   quote: E aí você vai colocar isso como uma skill acionável. Coisas que a gente vai conversar fica separado. Coisas que ativarão a especificação vai bater nisso e um agente vai ficar focado nisso.
   flow:
@@ -507,3 +507,102 @@
   - {given: tudo fecha em uma saída, then: "mostra essa saída concreta, que vira caso do formulário"}
   - {given: qualquer requisito novo, then: "o simulador roda antes do formulário; travado ou em conflito não dá para aprovar"}
   - {given: o pedido do union e join de antes, then: "TRAVADO no JOIN, sem eu perguntar nada torto"}
+- id: R23
+  name: "Union de duas sets"
+  status: open
+  title: "Union de duas sets"
+  quote: "eu quero uma transformação em Python que faça o union de duas sets."
+  flow:
+  - {in: ["primeira set", "segunda set"]}
+  - step: UNION (transformação em Python)
+    shows: ["o union das duas sets", "esse resultado segue para a terceira set"]
+  examples:
+  - {given: "um valor que está só na primeira set", then: "está no union"}
+  - {given: "um valor que está só na segunda set", then: "está no union"}
+  - {given: "um valor que está nas duas sets", then: "está no union uma vez só"}
+  model:
+    inputs: [primeira set, segunda set]
+    steps:
+    - {step: UNION, needs: 2, takes: [primeira set, segunda set], gives: resultado do union}
+    terms:
+      valor nas duas sets de entrada: [só na primeira, só na segunda, nas duas]
+      valor no union: [entra uma vez]
+    rules:
+    - {when: {valor nas duas sets de entrada: [só na primeira, só na segunda, nas duas]}, then: {valor no union: entra uma vez}, text: "o union tem todo valor que está em qualquer uma das duas sets, uma vez só", from: "faça o union de duas sets"}
+    choices:
+      forma da transformação: {values: [função, script], ask: "a transformação em Python é uma função que se chama ou um script que se roda?"}
+      o que é set: {values: [set do Python, conjunto de dados em tabela], ask: "set é o set do Python ou um conjunto de dados (tabela)?"}
+    uses:
+      duas sets: "quais são as duas sets: que valores têm e de onde vêm?"
+  steps: []
+- id: R24
+  name: "Terceira set como join"
+  status: open
+  title: "Terceira set como join"
+  quote: "O resultado vai para uma terceira set como join."
+  flow:
+  - {in: ["o resultado do union"]}
+  - step: JOIN
+    shows: ["o resultado do union vai para a terceira set, como join"]
+  examples:
+  - {given: "o resultado do union das duas sets", then: "vai para a terceira set como join"}
+  model:
+    inputs: [resultado do union]
+    steps:
+    - {step: JOIN, needs: 2, takes: [resultado do union], gives: terceira set, ask: "join do resultado do union com quem?"}
+    choices:
+      papel da terceira set: {values: [recebe o resultado do join, é o outro lado do join], ask: "a terceira set recebe o resultado, ou é com ela que o union faz o join?"}
+    uses:
+      join: "join por qual chave ou condição? o que fica na terceira set quando não há par?"
+  steps: []
+- id: R25
+  name: "Quarta set: select maiores que 10"
+  status: open
+  title: "Quarta set: select maiores que 10"
+  quote: "E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10."
+  flow:
+  - {in: ["a terceira set"]}
+  - step: SELECT (quarta set)
+    shows: ["apenas os valores maiores do que 10"]
+  examples:
+  - {given: "valor 11", then: "entra na quarta set"}
+  - {given: "valor 10", then: "fica fora"}
+  - {given: "valor 9", then: "fica fora"}
+  model:
+    inputs: [terceira set]
+    steps:
+    - {step: SELECT, needs: 1, takes: [terceira set], gives: quarta set}
+    terms:
+      valor comparado a 10: [menor que 10, igual a 10, maior que 10]
+      valor na quarta set: [entra, fica fora]
+    rules:
+    - {when: {valor comparado a 10: maior que 10}, then: {valor na quarta set: entra}, text: "valor maior do que 10 entra no select", from: "select nos valores que forem maiores do que 10"}
+    - {when: {valor comparado a 10: [menor que 10, igual a 10]}, then: {valor na quarta set: fica fora}, text: "valor que não é maior do que 10 fica fora", from: "apenas"}
+    choices:
+      valor que não é número no select: {values: [fica fora, dá erro], ask: "um valor que não é número (texto, vazio): fica fora do select ou dá erro?"}
+      de onde a quarta seleciona: {values: [da terceira set, do resultado do union], ask: "a quarta faz o select sobre a terceira set ou sobre o resultado do union?"}
+  steps: []
+- id: R26
+  name: "Resultado em arquivo txt"
+  status: open
+  title: "Resultado em arquivo txt"
+  quote: "E o resultado vai ser escrito no arquivo txt."
+  flow:
+  - {in: ["o resultado do select (quarta set)"]}
+  - step: ESCREVER NO TXT
+    shows: ["o resultado escrito no arquivo txt"]
+  examples:
+  - {given: "o select deixou valores maiores do que 10", then: "esses valores estão escritos no arquivo txt"}
+  - {given: "um valor que ficou fora do select", then: "não está no arquivo txt"}
+  model:
+    inputs: [quarta set]
+    steps:
+    - {step: ESCREVER NO TXT, needs: 1, takes: [quarta set], gives: arquivo txt escrito}
+    choices:
+      formato no txt: {values: [um valor por linha, todos numa linha separados por vírgula], ask: "no txt: um valor por linha ou todos numa linha separados por vírgula?"}
+      ordem no txt: {values: [crescente, sem ordem garantida], ask: "os valores saem em ordem crescente no txt ou a ordem não importa?"}
+      txt que já existe: {values: [sobrescreve, acrescenta no fim], ask: "se o arquivo txt já existe: sobrescreve ou acrescenta no fim?"}
+      select sem nenhum valor: {values: [escreve o txt vazio, não escreve o txt], ask: "se nenhum valor for maior do que 10: escreve o txt vazio ou não escreve?"}
+    uses:
+      arquivo txt: "qual o nome do arquivo e em que pasta?"
+  steps: []
