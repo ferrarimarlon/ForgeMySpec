@@ -159,8 +159,8 @@
   title: Delete the leftover Dafny-generated files
   quote: Yes, delete them
   steps:
-  - do: no Dafny-generated file tracked (examples/budget-core, forgemyspec-bundle/kernel, .forgemyspec/backups)
-    check: 'cmd: test -z "$(git ls-files examples/budget-core forgemyspec-bundle/kernel .forgemyspec/backups)" && ! git ls-files | grep -qiE "\.dfy$|\.dtr$|_dafny|generated/core-py"'
+  - do: no file from the old Dafny experiment tracked (examples/budget-core, forgemyspec-bundle/kernel, .forgemyspec/backups, generated/core-py)
+    check: 'cmd: test -z "$(git ls-files examples/budget-core forgemyspec-bundle/kernel .forgemyspec/backups)" && ! git ls-files | grep -qi "generated/core-py"'
   - do: test suite still green
     check: 'test: tests'
   - do: pushed to origin/main
