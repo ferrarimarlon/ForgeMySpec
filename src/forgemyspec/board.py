@@ -341,6 +341,12 @@ def _wrap(text: str, first: str = "", rest: str = "", max_lines: int = 0) -> Lis
     return lines
 
 
+def label(r: Dict[str, Any]) -> str:
+    """A requirement as the user reads it: its short name first, the id only as a reference."""
+    text = f"{r['name']} ({r['id']})" if r.get("name") else f"{r['id']} {r.get('title', '')}"
+    return text + (" [critical]" if r.get("critical") is True else "")
+
+
 def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[str, int], refreshed: int,
              act: Dict[str, Any], focus: Optional[Dict[str, Any]], waiting: List[Dict[str, Any]],
              active: List[Dict[str, Any]], states_by_req: Dict[str, List[str]], progress_of: Any,
@@ -354,23 +360,28 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
                         + [f"{n} {s}" for s, n in rest.items() if s in ("failed", "stale")])]
     if focus:
         state = approvals.get(focus["id"])
-        lines += ["", f"NOW {focus['id']}" + (f" · {APPROVAL_TEXT[state]}" if state else "")]
-        lines += _wrap(focus.get("title", ""))
+        lines += ["", "NOW"] + _wrap(label(focus) + (f" · {APPROVAL_TEXT[state]}" if state else ""), "", "  ")
+        if focus.get("name"):
+            lines += _wrap(focus.get("title", ""), "  ", "  ")
         if focus.get("quote"):
             lines += [""] + _wrap(focus["quote"], "you said: ", "  ", max_lines=5)
         if focus.get("next"):
             lines += [""] + _wrap(focus["next"], "next: ", "  ")
-        if state and state != "approved":
-            lines += ["", f"reply: aprovo {focus['id']} {intake_hash(focus)}"]
+    asking = [r for r in active if approvals.get(r["id"]) in ("waiting", "stale", "rejected")]
+    if asking or waiting:
+        lines += ["", "WAITING FOR YOU"]
+    for r in asking:
+        lines += _wrap(f"{label(r)} · {APPROVAL_TEXT[approvals[r['id']]]}", "- ", "  ")
+        lines.append(f"  reply: aprovo {r['id']} {intake_hash(r)}")
     for r in waiting:
-        lines += [""] + _wrap(r["waiting"], f"WAITING {r['id']} ", "  ")
-    for r in active:
-        state, failed = approvals.get(r["id"]), states_by_req[r["id"]].count("failed")
-        note = (APPROVAL_TEXT[state] if state and state != "approved"
-                else f"{failed} check(s) failed" if failed else "")
-        lines += ["", f"{ICON[r.get('status', 'open')]} {r['id']}{'!' if r.get('critical') is True else ''} · "
-                      f"{progress_of(r)}%" + (f" · {note}" if note else "")]
-        lines += _wrap(r.get("title", ""), "   ", "   ")
+        lines += _wrap(f"{label(r)} · {r['waiting']}", "- ", "  ")
+    others = [r for r in active if r not in asking and r is not focus]
+    if others:
+        lines += ["", "OTHERS OPEN"]
+    for r in others:
+        failed = states_by_req[r["id"]].count("failed")
+        lines += _wrap(f"{label(r)} · {progress_of(r)}%" + (f" · {failed} check(s) failed" if failed else ""),
+                       "- ", "  ")
     if unverified:
         lines += [""] + _wrap(", ".join(str(i) for i in unverified), "done without a check: ", "  ")
     if changed:
@@ -453,7 +464,7 @@ def detail(root: Path, rid: str) -> str:
     act = activity(root)
     p = progress(r, results, fp)
     bucket = act["per"].get(r["id"]) or {}
-    out = [f"{ICON[r.get('status', 'open')]} {r['id']} {r.get('title', '')}",
+    out = [f"{ICON[r.get('status', 'open')]} {label(r)}"] + ([f"  {r.get('title', '')}"] if r.get("name") else []) + [
            f"  progress {bar(p, 100, 10)} {p}%",
            EFFORT_LINE.format(effort=effort(act, r["id"]), tokens=_tokens(bucket.get("tokens", 0)))]
     if r.get("steps"):
@@ -557,7 +568,7 @@ def intake(root: Path, rid: str) -> str:
     r = next((x for x in load(root) if str(x["id"]).lower() == rid.lower()), None)
     if r is None:
         return f"No requirement {rid} on the board."
-    out = _wrap(f"{r['id']} {r.get('title', '')}")
+    out = _wrap(label(r)) + (_wrap(r.get("title", "")) if r.get("name") else [])
     if not examples(r):
         return "\n".join(out + _wrap("no examples yet: write them in forgemyspec-board.yaml before showing the form"))
     state = approval(root, r)

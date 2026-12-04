@@ -98,7 +98,7 @@ class BoardTests(unittest.TestCase):
     def test_compact_board_repeats_the_focus_requirement_with_the_users_words(self):
         board.start(self.root, "R1")
         compact = board.render(self.root)
-        self.assertIn("NOW R1", compact)
+        self.assertIn("NOW\nR1 First requirement", compact)
         self.assertIn("you said:", compact)
 
     def test_render_runs_stale_and_new_checks_itself(self):
@@ -130,7 +130,7 @@ class BoardTests(unittest.TestCase):
         self.assertIn("   -> closes at 80", form)
         self.assertLessEqual(max(len(line) for line in form.splitlines()), board.NARROW)
         self.assertIn("aprovo R3 " + board.intake_hash(r), form)
-        self.assertIn("R3! ", board.render(self.root))
+        self.assertIn("R3 Coupon [critical]", board.render(self.root))
         self.assertIn("waiting for your approval", board.render(self.root))
 
     def test_approval_comes_only_from_the_users_message_and_goes_stale_when_examples_change(self):

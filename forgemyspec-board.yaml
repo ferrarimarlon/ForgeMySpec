@@ -1,4 +1,5 @@
 - id: R1
+  name: Revamp pré-Dafny
   status: done
   title: Revamp on the pre-Dafny version, with the conversation board
   quote: a gente vai pegar esse modelo e encaixar num commit da versão antes da gente fazer essa grande reestruturação… manter o que esse projeto trouxe de bom, que são as clarezas dos requerimentos e a quantidade de harness e model usadas. E o modelo do anterior que já estava funcionando.
@@ -14,6 +15,7 @@
   - do: old version's tests still pass
     check: 'cmd: PYTHONPATH=src python3 -m unittest discover -s tests'
 - id: R2
+  name: Uma branch só
   status: done
   title: The revamp is main, with no separate folder
   quote: Então eu quero o revamp na main… sem criar uma pasta chamada revamping
@@ -23,6 +25,7 @@
   - do: no extra worktree or branch
     check: 'cmd: test $(git worktree list | wc -l) -eq 1 && test "$(git branch | wc -l)" -eq 1 && git branch | grep -q "^\* main$"'
 - id: R3
+  name: Push do revamp
   status: done
   title: Push the revamp to GitHub
   quote: Faz o push.
@@ -30,6 +33,7 @@
   - do: HEAD 12134c7 (was 98287c0) is on origin/main
     check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 12134c7 origin/main'
 - id: R4
+  name: Dafny no board (resposta)
   status: done
   title: Could Dafny strengthen the board's harness? (answer)
   quote: Esse harness poderia ser melhor absorvido usando o Daphne?
@@ -37,6 +41,7 @@
   - do: answer grounded in the v0.6 report (Dafny never chosen, 5x cost, only pure logic)
     check: 'cmd: grep -q "54 of 54 with-arm builds were spec-only" experiments/v06/REPORT.md'
 - id: R5
+  name: Push do board
   status: done
   title: Push the board updates
   quote: faz o push.
@@ -44,6 +49,7 @@
   - do: local main has no commits missing from origin/main
     check: 'cmd: git fetch -q origin && git merge-base --is-ancestor b766277 origin/main'
 - id: R6
+  name: Verificação independente
   status: doing
   title: Board must reflect independent verification, not the model testing itself
   quote: O que você está chamando de harness é você escrevendo e testando. Mas isso você já faria sem precisar disso, certo?
@@ -57,6 +63,7 @@
   - do: independent blind verifier for done requirements
   next: 'done now: honest labels, self-running checks; next: user-locked checks, check strength (mutation), independent verifier'
 - id: R7
+  name: CI verde
   status: done
   title: CI failing after push (Python 3.9 missing on ubuntu-latest)
   quote: Verifica por que está dando erro no push.
@@ -69,6 +76,7 @@
     check: 'cmd: gh run list --workflow Tests --branch main --limit 1 --json conclusion -q ".[0].conclusion" | grep -qx success'
   evidence: 'Tests run 42327798574 green on ubuntu-24.04'
 - id: R8
+  name: Requisito vem da spec
   status: open
   title: Board requirements must come from the spec, not a side file
   quote: O nosso R ali está saindo do nosso harness de spec
@@ -78,20 +86,22 @@
   - do: forgemyspec-board.yaml keeps only status and focus, or goes away
   next: confirm the design with the user
 - id: R9
-  status: open
+  name: Limpar histórico do GitHub
+  status: done
   title: Purge recent pushes from GitHub history
   quote: so we need to purge the history of the last github pushes of this
   steps:
   - do: Dafny/v0.6 line (eff3c28..323bd0d) gone from origin/main; main = f95101a + revamp, same trees
     check: 'cmd: git fetch -q origin && git merge-base --is-ancestor f95101a origin/main && ! git merge-base --is-ancestor eff3c28 origin/main'
-  - do: board fixed to the new commit ids
+  - {do: board fixed to the new commit ids, ok: true}
   - do: lint and spec code unchanged after the rewrite
     check: 'cmd: git diff --quiet f95101a HEAD -- src/forgemyspec/linting.py src/forgemyspec/models.py src/forgemyspec/generator.py'
   - do: origin/test branch deleted
     check: 'cmd: test -z "$(git ls-remote --heads origin test)"'
   evidence: 'backup: ~/forgemyspec-pre-purge-20261202.bundle (old main 6560d91, old test 81f5f75)'
 - id: R10
-  status: open
+  name: Apagar arquivos Dafny
+  status: done
   title: Delete the leftover Dafny-generated files
   quote: Yes, delete them
   steps:
@@ -103,7 +113,8 @@
     check: 'cmd: git fetch -q origin && test -z "$(git log --oneline origin/main..main)"'
   next: user says whether to push
 - id: R11
-  status: open
+  name: Board compacto
+  status: done
   title: Compact board by default
   quote: Prefiro a versão compacta.
   steps:
@@ -116,6 +127,7 @@
   - do: pushed to origin/main
     check: 'cmd: git fetch -q origin && test -z "$(git log --oneline origin/main..main)"'
 - id: R12
+  name: Dafny só no crítico
   status: open
   title: ForgeMySpec 2 - Dafny only for critical code, humano no loop
   quote: Eu quero um projeto, esse Forge mais spec, nesses mesmos moldes, mas implementado em Dafny. Os trechos que não podem errar. Quando for uma funcionalidade crítica, ele vai implementar no Dafny, deixar essa visibilidade no requisito, e pegar carona na autocompactação mais frequente, sempre colocando primeiro o requisito que está implementando, com hooks. Garantir que um requisito seja implementado sem erro. Se a IA implementar o teste errado ou o Dafny errado, ela consegue bypassar. O humano tem que ficar no loop.
@@ -126,6 +138,7 @@
   - do: user picks scope and first slice before any code or spec
   next: user picks the first critical slice and who approves the contract
 - id: R13
+  name: Formulário de entrada
   status: open
   title: Interactive intake form for every requirement
   quote: E tem como essa caixa ser aqui dentro do próprio prompt, para a gente poder ter um Forge mais spec muito mais interativo do que eu ficar editando arquivos do lado de fora? Vamos refazer esse formulário que atualmente está aparecendo e vamos colocar esse.
@@ -158,6 +171,7 @@
   - {given: "O Claude escreve a frase de aprovação numa resposta dele", then: "não conta, só vale mensagem enviada por você"}
   - {given: "Você está no Remote Control ou no terminal, onde formulário desenhado não aparece", then: "o formulário chega como texto num bloco de código e você aprova digitando"}
 - id: R14
+  name: Skill de especificação
   status: open
   title: Especificação como skill acionável, com agente dedicado
   quote: E aí você vai colocar isso como uma skill acionável. Coisas que a gente vai conversar fica separado. Coisas que ativarão a especificação vai bater nisso e um agente vai ficar focado nisso.
@@ -169,6 +183,7 @@
   - {given: "O agente dedicado termina", then: "ele só escreveu requisitos no board, não tocou em código"}
   - {given: "O agente entrega os requisitos", then: "o formulário abre na conversa principal, porque o agente não consegue mostrar formulário nem receber a sua resposta"}
 - id: R15
+  name: Blast por módulo
   status: open
   title: Blast - linhagem do que está mudando, por módulo, com ou sem especificação
   quote: Uma coisa que vai ser fenomenal, o Blast. Quando a gente tiver num projeto muito grande, a gente tem que ter uma linhagem do que ele tá tocando, num resumo, nesse prompt aqui, em hierarquia. E aí eu consigo ver a porcentagem do que está mudando em cada um dos módulos e se está firmado com uma especificação ou não.
@@ -182,7 +197,8 @@
   - {given: "Um arquivo mudado pertence a um requisito ainda não aprovado", then: "ele aparece como especificação não aprovada"}
   - {given: "O blast termina", then: "uma linha de resumo diz quanto da mudança total está firmado e quanto está sem especificação"}
 - id: R16
-  status: open
+  name: Sets para txt
+  status: done
   title: Transformação em Python - interseção de duas sets, filtro maior que 10, saída em txt
   quote: Eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o resultado vai ser escrito no arquivo txt.
   critical: false

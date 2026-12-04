@@ -11,6 +11,7 @@ The reply is the board, not a running chat.
 
    ```yaml
    - id: R7
+     name: "Sets para txt"   # 2-4 words, the user's language: how the user will recognise it everywhere
      status: doing        # done | doing | open | blocked
      title: "Short name of the requirement"
      quote: "the user's own words"
