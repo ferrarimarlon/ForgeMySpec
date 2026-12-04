@@ -59,12 +59,12 @@ class BoardTests(unittest.TestCase):
     def test_render_shows_status_checked_and_claimed_shares(self):
         board.verify(self.root)
         text = board.render(self.root, full=True)
-        self.assertIn("ForgeMySpec · 2 requirements", text)
+        self.assertIn("ForgeMySpec · 2 requisitos", text)
         self.assertIn("1/2", text)
-        self.assertIn("checked", text)
-        self.assertIn("✔ check ran and passed (1/5 steps; checks written by the model)", text)
-        self.assertIn("? model's word only, no check (2)", text)
-        self.assertIn("done without a check: R2", text)
+        self.assertIn("checado", text)
+        self.assertIn("✔ check rodou e passou (1/5 passos; checks escritos pelo modelo)", text)
+        self.assertIn("? só a palavra do modelo, sem check (2)", text)
+        self.assertIn("feito sem check: R2", text)
 
     def test_activity_counts_harness_runs_model_writes_and_tokens_in_focus(self):
         transcript = self.root / "t.jsonl"
@@ -102,11 +102,11 @@ class BoardTests(unittest.TestCase):
 
     def test_render_runs_stale_and_new_checks_itself(self):
         text = board.render(self.root, full=True)
-        self.assertIn("board ran 2 stale or new check(s) just now", text)
-        self.assertIn("(1/5 steps", text)
+        self.assertIn("o board rodou 2 check(s) novos ou desatualizados agora", text)
+        self.assertIn("(1/5 passos", text)
         (self.root / "code.py").write_text("x = 3\n")
-        self.assertIn("board ran 2", board.render(self.root, full=True))
-        self.assertNotIn("board ran", board.render(self.root, full=True))
+        self.assertIn("o board rodou 2", board.render(self.root, full=True))
+        self.assertNotIn("o board rodou", board.render(self.root, full=True))
 
     def _with_examples(self, then="closes at 80"):
         (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
@@ -331,6 +331,15 @@ class BoardTests(unittest.TestCase):
         with open(transcript, "a") as handle:
             handle.write(json.dumps({"type": "user", "message": {"content": "aprovado"}}) + "\n")
         self.assertEqual(board.hook_stop(event), {})
+
+    def test_the_detail_screen_is_in_portuguese_and_narrow(self):
+        board.verify(self.root)
+        screen = board.detail(self.root, "R1")
+        self.assertTrue(screen.splitlines()[0].startswith("FIRST REQUIREMENT"))
+        self.assertIn("fazendo · 50%", screen)
+        self.assertIn("você disse: the user's words", screen)
+        self.assertIn("PASSOS\n ✔ passing check\n ✗ failing check\n ? only claimed\n · not done yet", screen)
+        self.assertLessEqual(max(len(line) for line in screen.splitlines()), board.NARROW)
 
 
 if __name__ == "__main__":

@@ -37,6 +37,7 @@ BOARD_FILE = Path("forgemyspec-board.yaml")
 STATE_DIR = Path(".forgemyspec") / "state"
 CHECKS_FILE = "board-checks.json"
 STATUSES = ("done", "doing", "open", "blocked")
+STATUS_PT = {"done": "feito", "doing": "fazendo", "open": "aberto", "blocked": "travado"}
 WIDTH = 20
 NARROW = 44  # widest line of the compact board and of the form: fits a phone or a tablet split view
 # The plugin's launcher exports its own path, so messages name a command that works in the host project.
@@ -48,23 +49,20 @@ PROMPT_NONE = (PROMPT_BOARD + " No board here yet: when the request is a require
 TESTS = re.compile(r"\bforgemyspec\b|\bunittest\b|\bpytest\b")
 WRITES = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 
-TITLE = "ForgeMySpec · {n} requirements"
+TITLE = "ForgeMySpec · {n} requisitos"
 ROW = "{label:<9} {bar} {value}"
 ICON = {"done": "✅", "doing": "🔵", "open": "⚪", "blocked": "🔴"}
 MARK = {"verified": "✔", "stale": "↻", "failed": "✗", "claimed": "?", "todo": "·"}
-VERIFIED = "{p}%  ✔ check ran and passed ({n}/{total} steps; checks written by the model)"
-CLAIMED = "{p}%  ? model's word only, no check ({n})"
-REFRESHED = "          board ran {n} stale or new check(s) just now"
+VERIFIED = "{p}%  ✔ check rodou e passou ({n}/{total} passos; checks escritos pelo modelo)"
+CLAIMED = "{p}%  ? só a palavra do modelo, sem check ({n})"
+REFRESHED = "          o board rodou {n} check(s) novos ou desatualizados agora"
 REFRESH_SECONDS = 30
-REST_ITEM = {"stale": "↻ {n} stale", "failed": "✗ {n} failed", "todo": "· {n} to do"}
-ACTIVITY = "activity  {runs} test runs · {writes} model writes · {tokens} output tokens (this session)"
-MEMORY = "memory    context {context} tokens"
+REST_ITEM = {"stale": "↻ {n} desatualizados", "failed": "✗ {n} falhando", "todo": "· {n} a fazer"}
+ACTIVITY = "atividade {runs} testes rodados · {writes} escritas do modelo · {tokens} tokens de saída (sessão)"
+MEMORY = "memória   contexto {context} tokens"
 ACTIVE = "{icon} {id} {bar} {p:>3}%  {marks:<10} {effort}  {tokens:>4}  {title}"
 EFFORT = "T{h:>3}% W{m:>3}%"
 EFFORT_NONE = "T   –  W   – "
-EFFORT_LINE = "  effort {effort} · {tokens} output tokens  (T = test runs, W = model writes)"
-CONTRACT = "  contract:  ✔ verified  ↻ stale  ✗ failed  ? claimed  · to do"
-FIELDS = {"quote": "you said", "done": "done", "evidence": "evidence", "waiting": "waiting", "next": "next"}
 APPROVE = re.compile(r"(?i)\b(?:aprovo|approve)\s+(R\d+)\s+\[?([0-9a-f]{6})\]?")
 REJECT = re.compile(r"(?i)\b(?:errado|errada|wrong)\b")
 APPROVAL_MARK = {"approved": " A✔", "waiting": " A?", "stale": " A↻", "rejected": " A✗"}
@@ -74,7 +72,7 @@ HOLE = "???"
 APPROVAL_TEXT = {"holes": "tem um buraco para preencher", "approved": "aprovado por você",
                  "waiting": "falta você aprovar", "stale": "mudou, aprove de novo",
                  "rejected": "você marcou um caso errado"}
-BOARD_MARK = re.compile(r"feitos \d+ de \d+|ForgeMySpec · \d+ requirements")  # the line the Stop hook looks for
+BOARD_MARK = re.compile(r"feitos \d+ de \d+|ForgeMySpec · \d+ requi\w+")  # the line the Stop hook looks for
 RULE = "━" * NARROW
 CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 STOP_MISSING = ("The reply has no requirements board. Run `{command}` and paste its output whole, in a code block, "
@@ -478,19 +476,19 @@ def render(root: Path, full: bool = False) -> str:
     results, fp = _checks(root), fingerprint(root)
     total = len(reqs)
     counts = {s: sum(1 for r in reqs if r.get("status", "open") == s) for s in STATUSES}
-    lines = [TITLE.format(n=total), ROW.format(label="done", bar=bar(counts["done"], total),
+    lines = [TITLE.format(n=total), ROW.format(label="feitos", bar=bar(counts["done"], total),
                                                value=f"{counts['done']}/{total}")]
     for status in ("doing", "open", "blocked"):
-        lines.append(ROW.format(label=status, bar=bar(counts[status], total), value=str(counts[status])))
+        lines.append(ROW.format(label=STATUS_PT[status], bar=bar(counts[status], total), value=str(counts[status])))
 
     states_by_req = {r["id"]: [step_state(s, results, fp) for s in r.get("steps") or [] if isinstance(s, dict)]
                      for r in reqs}
     every = [s for states in states_by_req.values() for s in states]
     steps, verified, claimed = len(every), every.count("verified"), every.count("claimed")
     pct = lambda n: round(100 * n / steps) if steps else 0  # noqa: E731
-    lines += ["", ROW.format(label="checked", bar=bar(verified, steps),
+    lines += ["", ROW.format(label="checado", bar=bar(verified, steps),
                              value=VERIFIED.format(p=pct(verified), n=verified, total=steps)),
-              ROW.format(label="claimed", bar=bar(claimed, steps), value=CLAIMED.format(p=pct(claimed), n=claimed))]
+              ROW.format(label="só dito", bar=bar(claimed, steps), value=CLAIMED.format(p=pct(claimed), n=claimed))]
     rest = {s: every.count(s) for s in ("stale", "failed", "todo") if every.count(s)}
     if rest:
         lines.append(" " * 10 + " · ".join(REST_ITEM[s].format(n=n) for s, n in rest.items()))
@@ -507,9 +505,9 @@ def render(root: Path, full: bool = False) -> str:
     if focus or waiting:
         lines.append("")
     if focus:
-        lines.append(f"NOW       {focus['id']} {_short(str(focus.get('title', '')), 44)}")
+        lines.append(f"AGORA     {focus['id']} {_short(str(focus.get('title', '')), 44)}")
     for r in waiting:
-        lines.append(f"WAITING   {r['id']} {_short(str(r['waiting']), 44)}")
+        lines.append(f"ESPERA    {r['id']} {_short(str(r['waiting']), 44)}")
 
     active = sorted((r for r in reqs if r.get("status", "open") != "done"),
                     key=lambda r: (("doing", "blocked", "open").index(r.get("status", "open")), str(r["id"])))
@@ -525,14 +523,14 @@ def render(root: Path, full: bool = False) -> str:
     unverified = [r["id"] for r in reqs if r.get("status") == "done"
                   and not any(s == "verified" for s in states_by_req[r["id"]])]
     if unverified:
-        lines += ["", "done without a check: " + ", ".join(str(i) for i in unverified)]
+        lines += ["", "feito sem check: " + ", ".join(str(i) for i in unverified)]
     changed = _changed(root, reqs)
     if not full:
         return _compact(counts, total, every, rest, refreshed, act, focus, waiting, active, states_by_req,
                         progress_of=lambda r: progress(r, results, fp), unverified=unverified, changed=changed,
                         approvals={r["id"]: approval(root, r) for r in reqs})
     if changed:
-        lines += ["", "changed:"] + [f"{ICON[by_id[i].get('status', 'open')]} {i} {by_id[i].get('title', '')}"
+        lines += ["", "mudou:"] + [f"{ICON[by_id[i].get('status', 'open')]} {i} {by_id[i].get('title', '')}"
                                      for i in changed]
     return "\n".join(lines)
 
@@ -540,28 +538,28 @@ def render(root: Path, full: bool = False) -> str:
 def detail(root: Path, rid: str) -> str:
     r = next((x for x in load(root) if str(x["id"]).lower() == rid.lower()), None)
     if r is None:
-        return f"No requirement {rid} on the board."
+        return f"Não existe {rid} no board."
     results, fp = _checks(root), fingerprint(root)
-    act = activity(root)
-    p = progress(r, results, fp)
-    bucket = act["per"].get(r["id"]) or {}
-    out = [f"{ICON[r.get('status', 'open')]} {label(r)}"] + ([f"  {r.get('title', '')}"] if r.get("name") else []) + [
-           f"  progress {bar(p, 100, 10)} {p}%",
-           EFFORT_LINE.format(effort=effort(act, r["id"]), tokens=_tokens(bucket.get("tokens", 0)))]
-    if r.get("steps"):
-        out.append(CONTRACT)
-    for step in r.get("steps") or []:
-        if isinstance(step, dict):
-            check = f"  [{step['check']}]" if step.get("check") else ""
-            out.append(f"  {MARK[step_state(step, results, fp)]} {step.get('do', '')}{check}")
-    for key, field in FIELDS.items():
+    name = str(r.get("name") or r.get("title", "")).upper() + (" [CRÍTICO]" if r.get("critical") is True else "")
+    out = _wrap(name)
+    if len(out[-1]) + len(str(r["id"])) < NARROW:
+        out[-1] += " " * (NARROW - len(out[-1]) - len(str(r["id"]))) + str(r["id"])
+    out += [f"{STATUS_PT[r.get('status', 'open')]} · {progress(r, results, fp)}%", RULE]
+    for key, field in (("quote", "você disse"), ("done", "feito"), ("evidence", "evidência"),
+                       ("waiting", "espera você"), ("next", "próximo")):
         if r.get(key):
-            out.append(f"  {field}: {r[key]}")
-    if r.get("critical") is True:
-        out.append("  critical: yes")
+            out += _wrap(str(r[key]), f"{field}: ", "  ")
+    steps = [s for s in r.get("steps") or [] if isinstance(s, dict)]
+    if steps:
+        out += ["", "PASSOS"]
+    for step in steps:
+        out += _wrap(str(step.get("do", "")), f" {MARK[step_state(step, results, fp)]} ", "   ")
     if examples(r):
-        out.append(f"  examples ({APPROVAL_TEXT[approval(root, r)]}):")
-        out += [f"    {n}. {e.get('given', '')} -> {e.get('then', '')}" for n, e in enumerate(examples(r), 1)]
+        out += ["", f"CASOS · {APPROVAL_TEXT[approval(root, r)]}"]
+    for n, e in enumerate(examples(r), 1):
+        out += _wrap(e.get("given", ""), f" {n} ", "   ") + _wrap(e.get("then", ""), "   → ", "     ")
+    if steps:
+        out += [RULE, "✔ passou  ✗ falhou  ↻ desatualizado", "? só a palavra do modelo  · a fazer"]
     return "\n".join(out)
 
 
@@ -687,7 +685,7 @@ def intake(root: Path, rid: str) -> str:
     harvest(root)
     r = next((x for x in load(root) if str(x["id"]).lower() == rid.lower()), None)
     if r is None:
-        return f"No requirement {rid} on the board."
+        return f"Não existe {rid} no board."
     name = str(r.get("name") or r.get("title", "")).upper() + (" [CRÍTICO]" if r.get("critical") is True else "")
     out = _wrap(name)
     if len(out[-1]) + len(str(r["id"])) < NARROW:
