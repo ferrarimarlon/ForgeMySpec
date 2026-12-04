@@ -285,3 +285,18 @@
   - {given: primeiro pedido que vira requisito, then: board criado na raiz do projeto}
   - {given: projeto sem pasta src do ForgeMySpec, then: board roda pelo código do plugin}
   - {given: este repositório, then: continua funcionando igual a hoje}
+- id: R19
+  name: Colado inteiro, sem edição
+  status: open
+  title: Stop hook sends back a reply whose board or form is not the harness output, whole
+  quote: Se era para você estar usando a skill enquanto faz a skill, falhou.
+  flow:
+  - {in: ["resposta do Claude", "última saída do board", "última saída do formulário"]}
+  - {step: COMPARAR, shows: "o que está na resposta é igual, linha por linha, ao que o harness imprimiu?"}
+  - {step: IGUAL, shows: "resposta passa"}
+  - {step: DIFERENTE, shows: "resposta volta para colar a saída inteira"}
+  examples:
+  - {given: board redigitado ou resumido à mão, then: resposta volta}
+  - {given: formulário com exemplos encurtados à mão, then: resposta volta}
+  - {given: board e formulário colados inteiros, then: resposta passa}
+  - {given: formulário mostrado junto com caixa de pergunta por cima, then: resposta volta - a aprovação é digitada}
