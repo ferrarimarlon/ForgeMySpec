@@ -66,7 +66,7 @@ EFFORT_NONE = "T   –  W   – "
 APPROVE = re.compile(r"(?i)\b(?:aprovo|approve)\s+(R\d+)\s+\[?([0-9a-f]{6})\]?")
 REJECT = re.compile(r"(?i)\b(?:errado|errada|wrong)\b")
 APPROVAL_MARK = {"approved": " A✔", "waiting": " A?", "stale": " A↻", "rejected": " A✗"}
-PLAIN_YES = re.compile(r"(?i)^\W*(?:aprovad[oa]|aprovo|approved?)\W*$")  # a bare yes: approves the form last shown
+PLAIN_YES = re.compile(r"(?i)^\W*(?:aprovad[oa]|aprov[ao]|approved?)\W*$")  # a bare yes: approves the form last shown
 FORM_LINE = re.compile(r"CERTO\?\s+aprovo\s+(R\d+)\s+([0-9a-f]{6})")
 HOLE = "???"
 APPROVAL_TEXT = {"holes": "tem um buraco para preencher", "approved": "aprovado por você",
@@ -752,7 +752,7 @@ def harvest(root: Path) -> int:
     found = 0
     shown: Optional[Tuple[str, str]] = None  # the form last printed in the session: what a bare "aprovado" refers to
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if not APPROVE.search(line) and not re.search(r"(?i)aprovad|approved", line):
+        if not APPROVE.search(line) and not re.search(r"(?i)aprov|approve", line):
             continue
         try:
             entry = json.loads(line)

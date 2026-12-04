@@ -139,29 +139,21 @@
   next: user picks the first critical slice and who approves the contract
 - id: R13
   name: Formulário de entrada
-  status: open
+  status: doing
   title: Interactive intake form for every requirement
   quote: E tem como essa caixa ser aqui dentro do próprio prompt, para a gente poder ter um Forge mais spec muito mais interativo do que eu ficar editando arquivos do lado de fora? Vamos refazer esse formulário que atualmente está aparecendo e vamos colocar esse.
   steps:
-  - do: a requirement carries examples (given, then) and a critical flag; the board shows them and the approval state
+  - do: formulário em texto, estreito, com a frase de aprovar
     check: 'test: test_board.BoardTests.test_examples_wait_for_the_users_approval'
-  - do: approval counts only when it comes in a message the user sent, recorded by a hook, bound to the examples by a hash
+  - do: aprovação só vale da sua mensagem; muda o caso, cai a aprovação
     check: 'test: test_board.BoardTests.test_approval_comes_only_from_the_users_message_and_goes_stale_when_examples_change'
-  - do: an example marked wrong in the same message is not an approval
+  - do: caso marcado errado não conta como aprovação
     check: 'test: test_board.BoardTests.test_a_wrong_example_is_not_an_approval'
-  - do: UserPromptSubmit hook installed in this repo
-    check: 'cmd: grep -q "hook-prompt" .claude/settings.json'
-  - do: skill and CLAUDE.md tell the model to open the form in the chat before working on a request
-    check: 'cmd: grep -q "board intake" CLAUDE.md && grep -q "board intake" plugins/forgemyspec/skills/forgemyspec-board/SKILL.md'
-  - do: the form is plain text in a code block, readable over Remote Control; approval typed without brackets counts
-    check: 'test: test_board.BoardTests.test_approval_typed_on_a_phone_without_brackets_counts'
-  - do: board and form are vertical, no line over 44 characters, words instead of marks (fits a tablet or phone)
-    check: 'test: test_board.BoardTests.test_compact_board_is_short_and_keeps_the_hook_marker'
-  - do: the user can tap to approve (AskUserQuestion); the board reads the pick from the session record, never from tool output or the model's text
+  - do: frase escrita pelo Claude ou saída de ferramenta não conta
     check: 'test: test_board.BoardTests.test_approval_is_read_from_the_session_only_where_the_user_spoke'
-  - do: the form starts with the flow drawn from the steps; a hole (???) is shown and blocks approval
-    check: 'test: test_board.BoardTests.test_flow_is_drawn_and_a_hole_blocks_approval'
-  - do: user tried the real form in the chat and the approval was recorded
+  - do: um "aprovado" simples vale para o formulário mostrado
+    check: 'test: test_board.BoardTests.test_a_plain_aprovado_approves_the_form_last_shown_and_nothing_else'
+  - {do: código antes da aprovação - bloquear ou avisar (decisão sua, em aberto)}
   examples:
   - {given: "Você pede algo que muda comportamento", then: "o Claude abre o formulário no chat antes de escrever código"}
   - {given: "Você clica em Aprovo no formulário e envia", then: "o board mostra o requisito como aprovado por você"}

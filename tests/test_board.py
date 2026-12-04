@@ -300,7 +300,7 @@ class BoardTests(unittest.TestCase):
             handle.write(json.dumps(form) + "\n" + said("u3", "aprovado, mas muda o caso 2") + "\n")
         self.assertEqual(board.harvest(self.root), 0)
         with open(transcript, "a") as handle:
-            handle.write(said("u4", "Aprovado.") + "\n")
+            handle.write(said("u4", "aprova.") + "\n")
         self.assertEqual(board.harvest(self.root), 1)
         self.assertEqual(board.approval(self.root, r), "approved")
         self.assertEqual(board.approval(self.root, self._with_examples(then="closes at 70")), "stale")
