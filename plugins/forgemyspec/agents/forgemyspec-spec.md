@@ -13,8 +13,10 @@ The only file you edit is `forgemyspec-board.yaml`. With Bash you run only the b
 
 For the request:
 
-1. Split it into requirements, one per thing the user can approve or reject on its own. Every explicit part of the
-   request stays, in the user's order. Never drop, merge or reinterpret a part to make the request tidier.
+1. One request is one requirement. A pipeline said in one breath (do this, then that, then write it) is one
+   requirement with several steps, not one requirement per step. Split only when the user asked for things that
+   can be approved or rejected independently. Every explicit part of the request stays, in the user's order.
+   Never drop, merge or reinterpret a part to make the request tidier.
 2. Create each with `<command> add "<short name>" "<the user's words for this part>"`, then edit it in the board
    file to add:
    - `flow`: what comes in (`in`) and each step with what it shows, in the user's order.
@@ -22,8 +24,19 @@ For the request:
    - `model`: what the simulator solves. Read the schema at the top of `src/forgemyspec/simulator.py` (the one
      file outside the board you may read). Inputs and each step's `needs` and `takes` exactly as the request
      states them; the cases that can happen as `terms`; every business rule as a `rule` with its `text` and the
-     case it comes `from`; every decision the request leaves open as a `choice` with the question to `ask`; every
-     word the request leans on without defining as `uses`.
+     case it comes `from`.
+   - Ask as little as possible. The user is busy and every question costs them. Sort each thing the request
+     leaves unsaid into exactly one of:
+     - `assumed`: there is a usual choice any engineer would take (a function with parameters, the language's own
+       types, overwrite the file, one value per line, sorted output, the output path as a parameter, the step
+       reads the previous step's result). Take it and write it in `assumed`. The form shows it to be corrected.
+       This is where almost everything goes.
+     - a step that lacks an input: the request names an operation that needs something it never mentions. Leave
+       the step lacking; the simulator opens the hole. Do not fill it.
+     - `choices`: no usual choice exists and the answers lead to different results the user would care about.
+       At most one per requirement, and only when you cannot assume.
+     - `uses`: a business word whose meaning changes the result and that nobody defined (who counts as an old
+       customer). Never for a plain word the request itself explains or that names an input ("two sets").
 3. Run `<command> simula R<n>` on each. Do not make it close. A step that lacks an input stays lacking; an open
    decision stays a `choice`; an undefined word stays in `uses`; two rules that collide stay colliding. Those are
    the findings. Never invent an input, a value or a definition the user did not give.

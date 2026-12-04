@@ -465,6 +465,8 @@ class BoardTests(unittest.TestCase):
         closed = board.simulation(self.root, self._model(body + "    fixed: {ordenada: não}\n"))
         self.assertEqual(closed["verdict"], "fechou")
         self.assertIn(" separador: linha", closed["lines"])
+        told = board.simulation(self.root, self._model(body + "    assumed: {arquivo que já existe: sobrescreve}\n"))
+        self.assertEqual(told["lines"][-2:], ["ASSUMIDO · corrija se estiver errado", " arquivo que já existe: sobrescreve"])
 
     def test_simulator_solves_rules_without_any_number_and_shows_the_cases(self):
         sim = board.simulation(self.root, self._model("""    terms: {papel: [admin, leitor], status: [rascunho, publicado], pode editar: [sim, não]}
@@ -517,6 +519,8 @@ class BoardTests(unittest.TestCase):
         agent = (plugin / "agents/forgemyspec-spec.md").read_text()
         self.assertIn("tools: Read, Edit, Bash", agent)          # no Write, no notebook, no sub-agents
         self.assertIn("simula R<n>", agent)
+        self.assertIn("One request is one requirement", agent)
+        self.assertIn("At most one per requirement", agent)
         skill = (plugin / "skills/forgemyspec-spec/SKILL.md").read_text()
         for step in ("mark", "subagent_type: forgemyspec-spec", "since-mark", "intake R<n>"):
             self.assertIn(step, skill)

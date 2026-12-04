@@ -11,6 +11,7 @@ A requirement's `model` may hold:
     terms:   {cliente: [comum, vip]}                 the cases that can happen (all of them must work)
     choices: {ordenada: {values: [sim, não], ask: "a saída é ordenada?"}}   decisions still open
     fixed:   {ordenada: sim}                         decisions already taken
+    assumed: {txt que já existe: sobrescreve}         the usual choice, taken without asking; shown to be corrected
     uses:    {cliente antigo: "quanto tempo? quantas compras?"}   words the request leans on
     defs:    {cliente antigo: "comprou há mais de 1 ano"}         words this requirement defines
     rules:   [{when: {cliente: vip}, then: {aprovacao: na hora}, text: "cliente VIP é aprovado na hora", from: "caso 1"}]
@@ -217,6 +218,14 @@ def _best_question(names: List[str], solutions: List[Dict[str, Any]]) -> Tuple[s
 
 
 def simulate(reqs: List[Dict[str, Any]], r: Dict[str, Any]) -> Dict[str, Any]:
+    result = _simulate(reqs, r)
+    assumed = _model(r).get("assumed") or {}
+    if isinstance(assumed, dict) and assumed:
+        result["lines"] += ["ASSUMIDO · corrija se estiver errado"] + [f" {k}: {v}" for k, v in assumed.items()]
+    return result
+
+
+def _simulate(reqs: List[Dict[str, Any]], r: Dict[str, Any]) -> Dict[str, Any]:
     """{"verdict": travado | conflito | aberto | fechou | sem modelo, "lines": [...]} for one requirement, solved
     together with every other requirement's terms and rules."""
     if "model" not in r:
