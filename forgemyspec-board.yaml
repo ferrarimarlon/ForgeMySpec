@@ -300,3 +300,50 @@
   - {given: formulário com exemplos encurtados à mão, then: resposta volta}
   - {given: board e formulário colados inteiros, then: resposta passa}
   - {given: formulário mostrado junto com caixa de pergunta por cima, then: resposta volta - a aprovação é digitada}
+- id: R20
+  name: Visual mais fácil de ler
+  status: open
+  title: Form and board redrawn - Portuguese labels, one idea per line, less noise
+  quote: Eu acho que tem como ser com um visual mais fácil de ler.
+  flow:
+  - step: NOVO FORMULÁRIO
+    shows:
+    - "BLAST POR MÓDULO                 R15"
+    - "falta você aprovar"
+    - "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    - "COMO FUNCIONA"
+    - " ① agrupar por módulo"
+    - " ② ligar ao requisito"
+    - " ③ mostrar no chat"
+    - " "
+    - "CASOS"
+    - " 1 mudou arquivo"
+    - "   → blast aparece antes do board"
+    - " 2 não mudou arquivo"
+    - "   → sem blast"
+    - "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    - "CERTO?   aprovo R15 6c3962"
+    - "ERRADO?  nº do caso + como é"
+  - step: NOVO BOARD
+    shows:
+    - "AGORA"
+    - " Blast por módulo (R15)"
+    - " falta você aprovar"
+    - " "
+    - "FALTA VOCÊ APROVAR · 3"
+    - " R13 Formulário de entrada"
+    - " R14 Skill de especificação"
+    - " R19 Colado inteiro"
+    - " "
+    - "EM ANDAMENTO · 2"
+    - " R18 Instalar em outro projeto 86%"
+    - " R6  Verificação independente 40%"
+    - " "
+    - "feitos 11 de 20 · 2 checks falhando"
+  examples:
+  - {given: qualquer tela, then: rótulos em português}
+  - {given: formulário, then: "título, passos numerados, casos, e no fim a frase de aprovar em uma linha"}
+  - {given: formulário sem pergunta aberta, then: não mostra QUESTIONS nem CRITICAL}
+  - {given: board, then: "primeiro AGORA, depois o que falta você aprovar, depois o resto; a contagem vai para a última linha"}
+  - {given: board, then: a frase de aprovar aparece só no requisito de AGORA}
+  - {given: qualquer tela, then: nenhuma linha passa de 44 caracteres}
