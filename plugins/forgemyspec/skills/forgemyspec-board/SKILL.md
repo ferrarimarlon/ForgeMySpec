@@ -33,6 +33,17 @@ The reply is the board, not a running chat.
        - {given: "cart of R$ 100 with a 20% coupon", then: "closes at R$ 80"}
    ```
 
+   **How to ask.** The user is often busy (in a meeting, on a phone) and the request made sense to them. A
+   question must never make them answer wrong:
+   - Restate first: the request as numbered steps, in order, in the user's own words. What the prompt says
+     explicitly is locked: never ask about it, never let an answer remove or replace it.
+   - Ask only where two readings give different results. Otherwise take the literal reading and say so.
+   - One doubt per question. No jargon and no either/or between words the user used ("union or join?"). Each
+     option shows what happens with the same small data: what goes in, what comes out.
+   - The first option is the most literal reading of the user's words.
+   - Removing something the user asked for is its own plain question ("you asked for X; drop X?"), never a
+     clause inside an approval.
+
    Then run `PYTHONPATH=src python3 -m forgemyspec.board intake R7` and paste its output whole, in a code block,
    in the reply. That text is the form: it is the only thing sure to reach the user in every client (terminal,
    Remote Control, phone). Then ask with `AskUserQuestion`, so the user can tap instead of type: one question per
