@@ -162,9 +162,6 @@
   - do: the form starts with the flow drawn from the steps; a hole (???) is shown and blocks approval
     check: 'test: test_board.BoardTests.test_flow_is_drawn_and_a_hole_blocks_approval'
   - do: user tried the real form in the chat and the approval was recorded
-  questions:
-  - {ask: "Antes da sua aprovação, o que acontece se o Claude tentar escrever código?", options: ["Um hook bloqueia", "Só aparece aviso no board"]}
-  - {ask: "Pedidos sem comportamento novo (pergunta, consulta, push) abrem formulário?", options: ["Não, seguem direto", "Sim, sempre"], answer: "Não. Conversa fica separada; só o que ativa a especificação passa pelo formulário (R14)"}
   examples:
   - {given: "Você pede algo que muda comportamento", then: "o Claude abre o formulário no chat antes de escrever código"}
   - {given: "Você clica em Aprovo no formulário e envia", then: "o board mostra o requisito como aprovado por você"}
@@ -172,6 +169,11 @@
   - {given: "Você marca um exemplo como Errado e aprova na mesma mensagem", then: "não conta como aprovação"}
   - {given: "O Claude escreve a frase de aprovação numa resposta dele", then: "não conta, só vale mensagem enviada por você"}
   - {given: "Você está no Remote Control ou no terminal, onde formulário desenhado não aparece", then: "o formulário chega como texto num bloco de código e você aprova digitando"}
+  model:
+    choices:
+      código antes da aprovação:
+        values: [o hook bloqueia, só aparece aviso no board]
+        ask: "se o Claude tentar escrever código antes de você aprovar: o hook bloqueia ou só avisa?"
 - id: R14
   name: Skill de especificação
   status: open
