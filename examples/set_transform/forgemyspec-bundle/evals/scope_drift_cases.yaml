@@ -1,0 +1,14 @@
+version: '0.1'
+purpose: Manual eval seeds to detect scope drift in Claude implementations
+source_prompt: "Eu quero uma transforma\xE7\xE3o em Python que fa\xE7a o union de\
+  \ duas sets. O resultado vai para uma terceira set como join. E depois vai ter uma\
+  \ quarta que vai fazer um select apenas nos valores que forem maiores do que 10.\
+  \ E o resultado vai ser escrito no arquivo txt."
+checks:
+  must_include:
+  - third set is the intersection of the two input sets
+  - fourth set keeps only values greater than 10
+  - the value 10 is excluded
+  - txt file with one value per line in ascending order
+  - empty txt file when nothing is above 10
+cases: []

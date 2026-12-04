@@ -1,0 +1,79 @@
+version: "0.1"
+title: Set transform - intersection of two sets, values above 10, written to a txt file
+objective: >-
+  Provide a Python function transform(a, b, path) that puts the intersection of the sets a and b in a third set,
+  selects into a fourth set only the values greater than 10, and writes the fourth set to a txt file.
+execution_mode: critical
+context:
+  system: >-
+    ForgeMySpec repository, Python 3.9 standard library. The function lives in examples/set_transform/transform.py
+    and its tests in tests/test_set_transform.py, run with unittest.
+  assumptions:
+    - The values in both sets are integers.
+    - The user chose intersection for the word "join" in the prompt (board R16, question a).
+    - The two sets arrive as function arguments (board R16, question b).
+    - The txt file holds one value per line in ascending order (board R16, question c).
+constraints:
+  - Use only the Python standard library.
+  - Keep the comparison strict - the value 10 is excluded from the fourth set.
+  - Leave the input sets unmodified.
+  - Limit the change to examples/set_transform/transform.py and tests/test_set_transform.py.
+success_criteria:
+  - transform({1, 5, 12, 20}, {5, 12, 20, 30}, path) returns the third set {5, 12, 20}.
+  - The value 1, present only in a, and the value 30, present only in b, are absent from the third set.
+  - A third set {5, 12, 20} gives the fourth set {12, 20}.
+  - A third set containing 10 and 11 gives the fourth set {11}.
+  - When the third set has zero values above 10, the txt file exists and has zero bytes.
+  - A fourth set {12, 20} gives a txt file whose content is exactly "12\n20\n".
+hypotheses:
+  - id: h1
+    description: The set operator & on set(a) and set(b) yields exactly the values present in both inputs.
+    confidence: 0.99
+  - id: h2
+    description: A set comprehension with the condition value > 10 keeps 11 and drops 10.
+    confidence: 0.99
+  - id: h3
+    description: Writing sorted(fourth) joined with a newline after each value produces one value per line in ascending order and a zero-byte file for an empty set.
+    confidence: 0.95
+required_evidence:
+  - Output of python3 -m unittest tests/test_set_transform.py showing 6 tests passed, one per approved example.
+  - Content of the txt file produced by transform({1, 5, 12, 20}, {5, 12, 20, 30}, path), showing the lines 12 and 20.
+  - Board R16 intake showing the status "approved by you" for the six examples (hash 18e096).
+actions:
+  - id: a1
+    description: Implement the third set as set(a) & set(b) in transform() of examples/set_transform/transform.py.
+    type: implement
+    requires_confirmation: false
+    supports: [h1]
+  - id: a2
+    description: Implement the fourth set as the values of the third set that satisfy value > 10.
+    type: implement
+    requires_confirmation: false
+    supports: [h2]
+  - id: a3
+    description: Write the fourth set to the txt path, one value per line in ascending order, creating a zero-byte file for an empty set.
+    type: implement
+    requires_confirmation: false
+    supports: [h3]
+  - id: a4
+    description: Run the six unittest cases of tests/test_set_transform.py, one per approved example, and record the output.
+    type: validate
+    requires_confirmation: false
+    supports: [h1, h2, h3]
+decision_rules:
+  - If an approved example and the code disagree, the example wins; fix the code.
+  - If an example itself looks wrong, stop and ask the user to approve a corrected example before changing code.
+  - If the inputs hold non-integer values, stop and ask the user how to compare them with 10.
+metadata:
+  source_prompt: >-
+    Eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como
+    join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o
+    resultado vai ser escrito no arquivo txt.
+  generator: Claude (authored directly), from board requirement R16 approved by the user (aprovo R16 18e096)
+  scope_contract:
+    must_include:
+      - third set is the intersection of the two input sets
+      - fourth set keeps only values greater than 10
+      - the value 10 is excluded
+      - txt file with one value per line in ascending order
+      - empty txt file when nothing is above 10
