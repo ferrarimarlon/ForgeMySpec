@@ -100,3 +100,13 @@ approval question, the board. No recap, no list of what changed, no narration. O
    The default board is compact (4-5 lines). The Stop hook sends back, once, a reply that has no board.
 
 4. When the user asks for detail ("abre R7", "open R7"), answer with `python3 -m forgemyspec.board R7`; for the full board with bars ("board completo"), `python3 -m forgemyspec.board full`.
+
+## Critical code
+
+A requirement with `critical: true` has the part that cannot be wrong written in Dafny. It names the file
+(`dafny: dafny/<name>.dfy`) and says the contract in the user's language (`contract:` sentences). The form shows the
+sentences and the Dafny declarations with their `requires`/`ensures`; both are in the approval hash, so changing what
+is proved asks the user again. Order: write the contract (sentences and bodyless Dafny declarations), show the form,
+wait for the approval, then write the bodies. The step check is `dafny: dafny/<name>.dfy`; a file with `assume`,
+`{:axiom}`, `{:verify false}` or `{:extern}` fails. A critical requirement closes only with Dafny verified and the
+contract approved. After a compaction the SessionStart hook (`hook-compact`) puts the requirement in focus first.

@@ -33,6 +33,18 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/forgemyspec-board\" hook-compact",
+            "timeout": 15
+          }
+        ]
+      }
     ]
   }
 }

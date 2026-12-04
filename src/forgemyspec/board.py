@@ -33,6 +33,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 
+from . import critical
+
 BOARD_FILE = Path("forgemyspec-board.yaml")
 STATE_DIR = Path(".forgemyspec") / "state"
 CHECKS_FILE = "board-checks.json"
@@ -135,7 +137,13 @@ def load(root: Path) -> List[Dict[str, Any]]:
         data = yaml.safe_load((root / BOARD_FILE).read_text(encoding="utf-8")) or []
     except OSError:
         return []
-    return [r for r in data if isinstance(r, dict) and r.get("id")]
+    reqs = [r for r in data if isinstance(r, dict) and r.get("id")]
+    marked = [r for r in reqs if critical.is_critical(r)]
+    results = _checks(root) if marked else {}
+    for r in marked:   # what the form and the approval hash need from the Dafny file, and the mark by the name
+        r["_spec"] = critical.spec_lines(root, r)
+        r["_tag"] = critical.tag(r, results)
+    return reqs
 
 
 # ---------------------------------------------------------------------------
@@ -177,6 +185,8 @@ def run_check_with_error(root: Path, check: str, timeout: int = 900) -> Tuple[bo
         argv = [sys.executable, "-m", "unittest", body]
     elif kind == "cmd":
         argv = ["/bin/sh", "-c", body]
+    elif kind == "dafny":
+        return critical.verify(root, body, timeout)
     else:
         return False, "check desconhecido"
     try:
@@ -417,7 +427,7 @@ def label(r: Dict[str, Any]) -> str:
 
 def _row(r: Dict[str, Any], tail: str = "") -> List[str]:
     """One requirement on the board: id, then the name the user gave it."""
-    text = f"{r['id']:<3} {r.get('name') or r.get('title', '')}" + (" [crítico]" if r.get("critical") is True else "")
+    text = f"{r['id']:<3} {r.get('name') or r.get('title', '')}" + (f" [{r.get('_tag') or 'crítico'}]" if r.get("critical") is True else "")
     return _wrap(text + (f" {tail}" if tail else ""), " ", "     ")
 
 
@@ -562,11 +572,12 @@ def detail(root: Path, rid: str) -> str:
     if r is None:
         return f"Não existe {rid} no board."
     results, fp = _checks(root), fingerprint(root)
-    name = str(r.get("name") or r.get("title", "")).upper() + (" [CRÍTICO]" if r.get("critical") is True else "")
+    name = str(r.get("name") or r.get("title", "")).upper() + (f" [{(r.get('_tag') or 'crítico').upper()}]" if r.get("critical") is True else "")
     out = _wrap(name)
     if len(out[-1]) + len(str(r["id"])) < NARROW:
         out[-1] += " " * (NARROW - len(out[-1]) - len(str(r["id"]))) + str(r["id"])
     out += [f"{STATUS_PT[r.get('status', 'open')]} · {progress(r, results, fp)}%", RULE]
+    out += _contract(r)
     for key, field in (("quote", "você disse"), ("done", "feito"), ("evidence", "evidência"),
                        ("waiting", "espera você"), ("next", "próximo")):
         if r.get(key):
@@ -715,6 +726,8 @@ def intake_hash(r: Dict[str, Any]) -> str:
     body = [str(r.get("title", "")), [[str(e.get("given", "")), str(e.get("then", ""))] for e in examples(r)]]
     if flow(r):
         body.append([[str(f.get("step", "")), _flow_lines(f)] for f in flow(r)])
+    if critical.form_lines(r):   # the contract of critical code: changing what is proved asks for approval again
+        body.append(critical.form_lines(r))
     return hashlib.sha256(json.dumps(body, ensure_ascii=False).encode("utf-8")).hexdigest()[:6]
 
 
@@ -744,6 +757,8 @@ def unproven(root: Path, r: Dict[str, Any], known: Optional[List[str]] = None) -
             reasons.append("força não medida")
         elif record["missed"]:
             reasons.append(f"check fraco: {len(record['missed'])} de {record['total']} estragos não pegos")
+    if critical.is_critical(r):
+        reasons += critical.reasons(r, _checks(root), approval(root, r) == "approved")
     return reasons
 
 
@@ -875,6 +890,14 @@ def harvest(root: Path) -> int:
     return found
 
 
+def _contract(r: Dict[str, Any]) -> List[str]:
+    """The contract of critical code, as the user reads and approves it."""
+    out = []
+    for heading, lines in critical.form_lines(r):
+        out += _wrap(heading) + [row for line in lines for row in _wrap(line, " ", "   ")]
+    return out
+
+
 def intake(root: Path, rid: str) -> str:
     """The approval form for one requirement, as plain text: it must be readable in any client (terminal, Remote
     Control, phone), so it is vertical, no line wider than NARROW, and pasted whole in a code block. A drawn form
@@ -883,7 +906,7 @@ def intake(root: Path, rid: str) -> str:
     r = next((x for x in load(root) if str(x["id"]).lower() == rid.lower()), None)
     if r is None:
         return f"Não existe {rid} no board."
-    name = str(r.get("name") or r.get("title", "")).upper() + (" [CRÍTICO]" if r.get("critical") is True else "")
+    name = str(r.get("name") or r.get("title", "")).upper() + (f" [{(r.get('_tag') or 'crítico').upper()}]" if r.get("critical") is True else "")
     out = _wrap(name)
     if len(out[-1]) + len(str(r["id"])) < NARROW:
         out[-1] += " " * (NARROW - len(out[-1]) - len(str(r["id"]))) + str(r["id"])
@@ -900,6 +923,8 @@ def intake(root: Path, rid: str) -> str:
         out.append("CASOS")
     for n, e in enumerate(examples(r), 1):
         out += _wrap(e.get("given", ""), f" {n} ", "   ") + _wrap(e.get("then", ""), "   → ", "     ")
+    if critical.form_lines(r):
+        out += [""] + _contract(r)
     questions = [q for q in r.get("questions") or [] if isinstance(q, dict) and q.get("ask") and not q.get("answer")]
     if questions:
         out += ["", "PERGUNTAS"]
@@ -922,6 +947,9 @@ def intake(root: Path, rid: str) -> str:
     return "\n".join(out)
 
 
+COMPACT_FIRST = ("The conversation was compacted. Before anything else: the requirement being implemented is {rid}. "
+                 "Its text below comes from the board (`{command} {rid}`), not from the summary; when they differ, "
+                 "the board is right.")
 PRE_DENY = ("{name} ({rid}) is in focus and {state}. No code before the user approves: show its form "
             "(`{command} intake {rid}`) and wait for the user's own approval.")
 
@@ -968,6 +996,8 @@ def hook_pre(event: Dict[str, Any]) -> Dict[str, Any]:
     r = next((x for x in load(root) if focus and str(x["id"]).upper() == str(focus.get("id", "")).upper()), None)
     if r is None or r.get("status") == "done":
         return {}
+    if target and critical.dafny_file(r) and str(inside) == critical.dafny_file(r):
+        return {}   # the contract has to exist to be shown; Dafny holds the body to it
     harvest(root)
     state = approval(root, r)
     if state in (None, "approved"):
@@ -976,6 +1006,18 @@ def hook_pre(event: Dict[str, Any]) -> Dict[str, Any]:
                              command=COMMAND)
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                    "permissionDecisionReason": reason}}
+
+
+def hook_compact(event: Dict[str, Any]) -> Dict[str, Any]:
+    """SessionStart hook after a compaction: the requirement being implemented comes first in the new context,
+    with its contract when it is critical."""
+    root = find_root(event.get("cwd"))
+    focus = next((e for e in reversed(_ledger(root)) if e.get("event") == "board-focus"), None)
+    r = next((x for x in load(root) if focus and str(x["id"]).upper() == str(focus.get("id", "")).upper()), None)
+    if r is None or r.get("status") == "done":
+        return {}
+    note = COMPACT_FIRST.format(rid=r["id"], command=COMMAND) + "\n\n" + detail(root, r["id"])
+    return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": note}}
 
 
 def hook_prompt(event: Dict[str, Any]) -> Dict[str, Any]:
@@ -1139,12 +1181,13 @@ def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def main(argv: List[str]) -> int:
-    if argv[:1] in (["hook-stop"], ["hook-prompt"], ["hook-pre"]):
+    if argv[:1] in (["hook-stop"], ["hook-prompt"], ["hook-pre"], ["hook-compact"]):
         try:
             event = json.loads(sys.stdin.read() or "{}")
         except json.JSONDecodeError:
             event = {}
-        print(json.dumps({"hook-stop": hook_stop, "hook-prompt": hook_prompt, "hook-pre": hook_pre}[argv[0]](event)))
+        print(json.dumps({"hook-stop": hook_stop, "hook-prompt": hook_prompt, "hook-pre": hook_pre,
+                          "hook-compact": hook_compact}[argv[0]](event)))
         return 0
     root = find_root()
     if argv[:1] == ["verify"]:

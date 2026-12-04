@@ -34,6 +34,18 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && PYTHONPATH=src python3 -m forgemyspec.board hook-compact",
+            "timeout": 15
+          }
+        ]
+      }
     ]
   }
 }

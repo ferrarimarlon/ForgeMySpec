@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -587,6 +588,110 @@ class BoardTests(unittest.TestCase):
         time.sleep(0.01)
         board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R7 " + board.intake_hash(r)})
         self.assertEqual(board.approval(self.root, r), "approved")
+
+    DFY = "function Keep(value: int): bool\n  ensures Keep(value) <==> value > 10\n{\n  BODY\n}\n"
+
+    def _critical(self, body="value > 10", status="done", dafny="  dafny: dafny/keep.dfy\n", ensures=None):
+        (self.root / "dafny").mkdir(exist_ok=True)
+        text = self.DFY.replace("BODY", body)
+        (self.root / "dafny" / "keep.dfy").write_text(text.replace("value > 10\n{", ensures + "\n{") if ensures else text)
+        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+- id: R7
+  status: STATUS
+  name: Acima de dez
+  critical: true
+DAFNY  contract: ["só fica quem é maior que dez"]
+  model: {}
+  examples:
+  - {given: 20, then: fica}
+  steps:
+  - {do: Dafny prova o contrato, check: 'dafny: dafny/keep.dfy', case: 1}
+""".replace("STATUS", status).replace("DAFNY", dafny))
+        return next(r for r in board.load(self.root) if r["id"] == "R7")
+
+    def _approve(self, r):
+        import time
+        time.sleep(0.01)
+        board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R7 " + board.intake_hash(r)})
+
+    def test_the_contract_of_critical_code_is_in_the_form_and_changing_it_drops_the_approval(self):
+        r = self._critical()
+        form = board.intake(self.root, "R7")
+        self.assertIn("CONTRATO · o que tem que ser verdade\n só fica quem é maior que dez", form)
+        self.assertIn("DAFNY · dafny/keep.dfy\n function Keep(value: int): bool\n ensures Keep(value) <==> value > 10", form)
+        self.assertLessEqual(max(len(line) for line in form.splitlines()), board.NARROW)
+        self._approve(r)
+        self.assertEqual(board.approval(self.root, r), "approved")
+        r = self._critical(body="10 < value")                     # another body, same contract: still approved
+        self.assertEqual(board.approval(self.root, r), "approved")
+        r = self._critical(body="true", ensures="true")           # the model weakens what is proved
+        self.assertEqual(board.approval(self.root, r), "stale")
+        self.assertIn("contrato não conferido por você", board.unproven(self.root, r))
+
+    @unittest.skipUnless(shutil.which("dafny"), "dafny not installed")
+    def test_critical_code_closes_only_with_dafny_verified_and_the_contract_approved(self):
+        r = self._critical(status="doing")
+        self.assertIn(" R7  Acima de dez [crítico · Dafny ✗]", board.render(self.root))
+        self.assertEqual(board.critical.reasons(r, {}, False), ["Dafny não verificado", "contrato não conferido por você"])
+        self.assertEqual(board.verify(self.root, "R7"), [("R7", "dafny: dafny/keep.dfy", True)])
+        r = self._critical()
+        self.assertIn("[crítico · Dafny ✔]", board.render(self.root))
+        self.assertIn("contrato não conferido por você", board.unproven(self.root, r))   # verified, nobody looked
+        self._approve(r)
+        self.assertEqual(board.unproven(self.root, r), [])
+        self.assertNotIn("SEM PROVA", board.render(self.root))
+        self._critical(body="value >= 10")                                                # wrong Dafny
+        self.assertEqual(board.verify(self.root, "R7"), [("R7", "dafny: dafny/keep.dfy", False)])
+        self.assertIn("Error", board.run_check_with_error(self.root, "dafny: dafny/keep.dfy")[1])
+        (self.root / "dafny" / "empty.dfy").write_text("// nothing to prove\n")
+        self.assertEqual(board.run_check_with_error(self.root, "dafny: dafny/empty.dfy"), (False, "nada foi provado"))
+        r = next(x for x in board.load(self.root) if x["id"] == "R7")
+        self.assertIn("Dafny não verificado", board.unproven(self.root, r))
+        self.assertIn("SEM PROVA · 1\n R7  Acima de dez [crítico · Dafny ✗]", board.render(self.root))
+
+    def test_a_dafny_file_that_asks_to_be_trusted_fails_before_dafny_runs(self):
+        self._critical(body="assume false; value > 10")
+        self.assertEqual(board.run_check_with_error(self.root, "dafny: dafny/keep.dfy"),
+                         (False, "pede para confiar em vez de provar · linha 4: assume"))
+        self.assertEqual(board.critical.trusted("lemma {:axiom} L()\n// assume nothing\n"), ["linha 1: {:axiom"])
+        self.assertEqual(board.run_check_with_error(self.root, "dafny: dafny/missing.dfy"),
+                         (False, "dafny/missing.dfy não existe"))
+        self._critical()
+        from unittest import mock
+        with mock.patch("forgemyspec.critical.shutil.which", return_value=None):
+            self.assertEqual(board.run_check_with_error(self.root, "dafny: dafny/keep.dfy"),
+                             (False, "dafny não está instalado"))
+        r = self._critical()
+        r["steps"] = []                                   # a Dafny file nobody runs proves nothing
+        self.assertEqual(board.critical.reasons(r, {}, True), ["Dafny não verificado"])
+
+    def test_critical_without_dafny_does_not_close_and_the_rest_needs_none(self):
+        r = self._critical(dafny="")
+        self.assertIn("crítico sem Dafny", board.unproven(self.root, r))
+        self.assertEqual(board.critical.reasons(board.load(self.root)[1], {}, False), [])   # R2 is not critical
+
+    def test_after_a_compaction_the_requirement_being_implemented_comes_first(self):
+        self.assertEqual(board.hook_compact({"cwd": str(self.root)}), {})
+        self._critical(status="doing")
+        board.start(self.root, "R7")
+        note = board.hook_compact({"cwd": str(self.root)})["hookSpecificOutput"]
+        self.assertEqual(note["hookEventName"], "SessionStart")
+        self.assertIn("the requirement being implemented is R7", note["additionalContext"].splitlines()[0])
+        self.assertIn("ACIMA DE DEZ [CRÍTICO · DAFNY ✗]", note["additionalContext"])
+        self.assertIn("só fica quem é maior que dez", note["additionalContext"])
+        self._critical(status="done")
+        self.assertEqual(board.hook_compact({"cwd": str(self.root)}), {})
+        for name in (".claude/settings.json", "plugins/forgemyspec/hooks/hooks.json"):
+            hooks = json.loads((Path(__file__).resolve().parents[1] / name).read_text())["hooks"]["SessionStart"]
+            self.assertEqual(hooks[0]["matcher"], "compact")
+            self.assertIn("hook-compact", hooks[0]["hooks"][0]["command"])
+
+    def test_the_dafny_file_can_be_written_before_the_approval_and_other_code_cannot(self):
+        self._critical(status="doing")
+        board.start(self.root, "R7")
+        write = lambda name: board.hook_pre({"cwd": str(self.root), "tool_input": {"file_path": str(self.root / name)}})
+        self.assertEqual(write("dafny/keep.dfy"), {})
+        self.assertEqual(write("code.py")["hookSpecificOutput"]["permissionDecision"], "deny")
 
 
 if __name__ == "__main__":

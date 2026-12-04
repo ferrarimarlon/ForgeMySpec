@@ -182,15 +182,107 @@
     check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 42a294a origin/main'
 - id: R12
   name: Dafny só no crítico
-  status: open
+  status: doing
   title: ForgeMySpec 2 - Dafny only for critical code, humano no loop
   quote: Eu quero um projeto, esse Forge mais spec, nesses mesmos moldes, mas implementado em Dafny. Os trechos que não podem errar. Quando for uma funcionalidade crítica, ele vai implementar no Dafny, deixar essa visibilidade no requisito, e pegar carona na autocompactação mais frequente, sempre colocando primeiro o requisito que está implementando, com hooks. Garantir que um requisito seja implementado sem erro. Se a IA implementar o teste errado ou o Dafny errado, ela consegue bypassar. O humano tem que ficar no loop.
+  critical: true
+  dafny: dafny/approval.dfy
+  contract:
+  - sem mensagem sua, o requisito nunca está aprovado
+  - aprovado só quando a sua última mensagem sobre ele traz o hash do formulário de agora e não diz errado
+  - hash de um formulário que já mudou pede aprovação de novo
+  - hash certo com a palavra errado é caso marcado errado, não aprovação
+  files: ["src/forgemyspec/critical.py", "dafny/*.dfy"]
   steps:
-  - do: define our own baseline - the v0.6 experiment is not a valid base, it was not what the user expected
-  - do: survey the state of the art (LLM + Dafny, where coding agents fail, spec gaming, hooks and compaction)
-  - do: propose a design with the human in the loop at the points the AI cannot bypass
-  - do: user picks scope and first slice before any code or spec
-  next: user picks the first critical slice and who approves the contract
+  - do: crítico fecha só com Dafny verificado e contrato aprovado; a marca aparece no requisito
+    check: 'test: test_board.BoardTests.test_critical_code_closes_only_with_dafny_verified_and_the_contract_approved'
+    case: [1, 3, 5, 6]
+  - do: crítico sem Dafny não fecha; o que não é crítico segue como hoje
+    check: 'test: test_board.BoardTests.test_critical_without_dafny_does_not_close_and_the_rest_needs_none'
+    case: 2
+  - do: depois da compactação, o hook põe primeiro o requisito em implementação
+    check: 'test: test_board.BoardTests.test_after_a_compaction_the_requirement_being_implemented_comes_first'
+    case: 4
+  - do: Dafny que pede para confiar em vez de provar falha antes de rodar
+    check: 'test: test_board.BoardTests.test_a_dafny_file_that_asks_to_be_trusted_fails_before_dafny_runs'
+    case: 5
+  - do: o contrato está no formulário; mudar o contrato derruba a aprovação
+    check: 'test: test_board.BoardTests.test_the_contract_of_critical_code_is_in_the_form_and_changing_it_drops_the_approval'
+    case: 7
+  - do: o arquivo Dafny pode ser escrito antes da aprovação; outro código não
+    check: 'test: test_board.BoardTests.test_the_dafny_file_can_be_written_before_the_approval_and_other_code_cannot'
+  - do: 'primeiro trecho: a regra de aprovação provada em Dafny'
+    check: 'dafny: dafny/approval.dfy'
+  - do: o board usa a regra de aprovação que o Dafny provou
+  next: você aprova o contrato da aprovação; depois vem o corpo em Dafny e a ligação com o board
+  flow:
+  - {in: ["o requisito que está sendo implementado"]}
+  - step: É CRÍTICO?
+    shows:
+    - "trecho que não pode errar → Dafny"
+    - "o resto → como hoje"
+  - step: IMPLEMENTA NO DAFNY
+    shows:
+    - "dafny verify"
+    - " ✔ verificou   ou   ✗ não verificou"
+  - step: MOSTRA NO REQUISITO
+    shows:
+    - "R<n> · crítico · Dafny ✔ verificado"
+  - step: COMPACTAÇÃO (HOOK)
+    shows:
+    - "a cada autocompactação, o hook põe"
+    - "primeiro o requisito em implementação"
+  - step: HUMANO NO LOOP
+    shows:
+    - "teste errado ou Dafny errado passam"
+    - "sozinhos: sem você, não fecha"
+  examples:
+  - {given: requisito com funcionalidade crítica, then: "o trecho crítico é implementado em Dafny e o requisito mostra que é crítico e está em Dafny"}
+  - {given: requisito sem nada crítico, then: "é implementado como hoje, sem Dafny"}
+  - {given: o Dafny do trecho crítico não verifica, then: "o requisito não fecha"}
+  - {given: a conversa é autocompactada no meio da implementação, then: "o hook coloca primeiro o requisito que está sendo implementado"}
+  - {given: "a IA escreveu o teste ou o Dafny errado e tudo passa, sem o humano ter conferido", then: "o requisito não fecha como sem erro"}
+  - {given: o Dafny verifica e o humano conferiu, then: "o requisito crítico fecha como implementado sem erro"}
+  - {given: a IA muda o contrato do Dafny depois que você aprovou, then: "a aprovação cai e o board pede outra"}
+  model:
+    inputs: [requisito, contrato aprovado por você]
+    steps:
+    - {step: "É CRÍTICO?", needs: 1, takes: [requisito], gives: trecho crítico}
+    - {step: IMPLEMENTA NO DAFNY, needs: 1, takes: [trecho crítico], gives: Dafny verificado}
+    - {step: MOSTRA NO REQUISITO, needs: 2, takes: [requisito, Dafny verificado], gives: requisito marcado}
+    - {step: "COMPACTAÇÃO (HOOK)", needs: 1, takes: [requisito marcado], gives: requisito primeiro no contexto}
+    - {step: HUMANO NO LOOP, needs: 2, takes: [Dafny verificado, contrato aprovado por você], gives: sem erro garantido,
+       ask: "o que o humano confere, e em que momento, para a IA não conseguir bypassar?"}
+    terms:
+      funcionalidade: [crítica, comum]
+      implementação: [Dafny, como hoje]
+      visível no requisito: [sim, não]
+      dafny: [verifica, não verifica]
+      humano: [conferiu, não conferiu]
+      sem erro garantido: [sim, não]
+    defs:
+      funcionalidade crítica: "o que decide se a IA pode seguir; você marca no formulário; primeiro trecho: a regra que diz se um requisito está aprovado"
+    uses:
+      funcionalidade crítica: "o que conta como crítico, quem marca, e qual é o primeiro trecho?"
+    fixed:
+      o que você confere: o contrato do Dafny em português, antes de qualquer código
+      contrato depois de aprovado: travado; se a IA mexer, volta para você
+      primeiro trecho crítico: a aprovação (hash do formulário igual ao que você aprovou)
+    rules:
+    - {when: {funcionalidade: crítica}, then: {implementação: Dafny}, text: funcionalidade crítica é implementada em Dafny, from: caso 1}
+    - {when: {funcionalidade: crítica}, then: {visível no requisito: sim}, text: o requisito mostra que o trecho é crítico e está em Dafny, from: caso 1}
+    - {when: {funcionalidade: comum}, then: {implementação: como hoje}, text: o que não é crítico fica fora do Dafny, from: caso 2}
+    - {when: {funcionalidade: crítica, dafny: não verifica}, then: {sem erro garantido: não}, text: Dafny que não verifica não fecha, from: caso 3}
+    - {when: {funcionalidade: crítica, humano: não conferiu}, then: {sem erro garantido: não}, text: "teste ou Dafny escritos só pela IA não garantem nada: sem o humano não fecha", from: caso 5}
+    - {when: {funcionalidade: crítica, dafny: verifica, humano: conferiu}, then: {sem erro garantido: sim}, text: verificado e conferido pelo humano fecha sem erro, from: caso 6}
+    assumed:
+      onde fica o projeto: neste repositório, nos mesmos moldes do ForgeMySpec, sem pasta separada
+      marca de crítico: o campo critical que o requisito já tem
+      Dafny: o 4.11.0 já instalado na máquina
+      autocompactação mais frequente: a do próprio Claude Code, sem mudar a frequência; o hook só aproveita cada uma
+      hooks: os do Claude Code, que rodam sozinhos, sem a IA escolher
+      requisito em implementação: o que está em andamento no board
+      base: começa do zero, o experimento v0.6 não é base
 - id: R13
   name: Formulário de entrada
   status: done
