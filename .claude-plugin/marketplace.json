@@ -1,0 +1,16 @@
+{
+  "name": "forgemyspec",
+  "owner": {
+    "name": "ForgeMySpec"
+  },
+  "plugins": [
+    {
+      "name": "forgemyspec",
+      "source": "./plugins/forgemyspec",
+      "description": "Spec-first development with a requirements board at the end of every reply"
+    }
+  ],
+  "metadata": {
+    "description": "ForgeMySpec: spec-first development for Claude Code"
+  }
+}

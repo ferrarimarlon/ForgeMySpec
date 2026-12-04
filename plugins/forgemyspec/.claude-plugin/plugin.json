@@ -1,0 +1,9 @@
+{
+  "name": "forgemyspec",
+  "version": "0.1.0",
+  "description": "Spec-first development with a requirements board at the end of every reply",
+  "repository": "https://github.com/ferrarimarlon/ForgeMySpec",
+  "author": {
+    "name": "Marlon Ferrari"
+  }
+}

@@ -8,6 +8,17 @@
 
 ForgeMySpec compiles natural-language requirements into a structured artifact bundle that gives a coding agent a stable, auditable contract to work from. The bundle is a **runtime-ready execution harness for Claude**: concrete files that drive implementation and verification alongside the agent.
 
+## Install in another project
+
+```
+/plugin marketplace add ferrarimarlon/ForgeMySpec
+/plugin install forgemyspec@forgemyspec
+```
+
+The plugin brings the skills, the default agent, both hooks and the board's code. Nothing is copied into the
+project by hand. A project without `forgemyspec-board.yaml` is left alone; the first request that becomes a
+requirement creates the board at the project root. Needs `python3` with PyYAML.
+
 ## Why Use This?
 
 ![ForgeMySpec comparative results](experiments/forgemyspec_chart.png)

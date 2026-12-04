@@ -39,7 +39,11 @@ CHECKS_FILE = "board-checks.json"
 STATUSES = ("done", "doing", "open", "blocked")
 WIDTH = 20
 NARROW = 44  # widest line of the compact board and of the form: fits a phone or a tablet split view
-COMMAND = "PYTHONPATH=src python3 -m forgemyspec.board"
+# The plugin's launcher exports its own path, so messages name a command that works in the host project.
+COMMAND = os.getenv("FORGEMYSPEC_BOARD_CMD") or "PYTHONPATH=src python3 -m forgemyspec.board"
+PROMPT_BOARD = "ForgeMySpec board command in this project: `{command}` (use it wherever the skill says `PYTHONPATH=src python3 -m forgemyspec.board`)."
+PROMPT_NONE = (PROMPT_BOARD + " No board here yet: when the request is a requirement, create it with "
+               "`{command} add \"<short name>\" \"<the user's words>\"`.")
 # Harness work: the ForgeMySpec CLI, its linter and the test runners it relies on.
 TESTS = re.compile(r"\bforgemyspec\b|\bunittest\b|\bpytest\b")
 WRITES = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
@@ -87,6 +91,8 @@ def find_root(start: Optional[str] = None) -> Path:
 def state_dir(root: Path) -> Path:
     path = root / STATE_DIR
     path.mkdir(parents=True, exist_ok=True)
+    if not (path / ".gitignore").exists():
+        (path / ".gitignore").write_text("*\n")  # state never enters the host project's history
     return path
 
 
@@ -214,6 +220,18 @@ def progress(r: Dict[str, Any], results: Dict[str, Dict[str, Any]], fp: str) -> 
 # ---------------------------------------------------------------------------
 # Activity: the current session transcript
 # ---------------------------------------------------------------------------
+
+
+def add(root: Path, name: str, quote: str) -> str:
+    """Appends a requirement with the next id; creates the board file on the first one."""
+    path = root / BOARD_FILE
+    rid = "R%d" % (max([int(r["id"][1:]) for r in load(root) if str(r["id"])[1:].isdigit()] or [0]) + 1)
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    entry = "- id: %s\n  name: %s\n  status: open\n  title: %s\n  quote: %s\n  steps: []\n" % (
+        rid, json.dumps(name, ensure_ascii=False), json.dumps(name, ensure_ascii=False),
+        json.dumps(quote, ensure_ascii=False))
+    path.write_text(old + ("" if not old or old.endswith("\n") else "\n") + entry, encoding="utf-8")
+    return rid
 
 
 def start(root: Path, rid: str) -> None:
@@ -644,10 +662,14 @@ def intake(root: Path, rid: str) -> str:
 
 def hook_prompt(event: Dict[str, Any]) -> Dict[str, Any]:
     """UserPromptSubmit hook: keeps the user's own message when it approves a requirement's examples."""
-    text = event.get("prompt")
-    if isinstance(text, str) and APPROVE.search(text):
-        _append_ledger(find_root(event.get("cwd")), {"event": "user-approval", "text": text[:4000], "ts": _now()})
-    return {}
+    text, root = event.get("prompt"), find_root(event.get("cwd"))
+    has_board = (root / BOARD_FILE).exists()
+    if has_board and isinstance(text, str) and APPROVE.search(text):
+        _append_ledger(root, {"event": "user-approval", "text": text[:4000], "ts": _now()})
+    if not os.getenv("FORGEMYSPEC_BOARD_CMD"):
+        return {}
+    note = (PROMPT_BOARD if has_board else PROMPT_NONE).format(command=COMMAND)
+    return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": note}}
 
 
 # ---------------------------------------------------------------------------
@@ -718,6 +740,8 @@ def _last_user_text(event: Dict[str, Any]) -> str:
 def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
     """Remembers the session transcript; a reply without the board is sent back once to paste it."""
     root = find_root(event.get("cwd"))
+    if not (root / BOARD_FILE).exists():
+        return {}  # a project without a board is left alone: nothing written, nothing blocked
     if event.get("transcript_path"):
         (state_dir(root) / "session.json").write_text(json.dumps({"transcript_path": event["transcript_path"]}))
     if (root / BOARD_FILE).exists() and not event.get("stop_hook_active") \
@@ -746,6 +770,11 @@ def main(argv: List[str]) -> int:
             print(f"{'✔' if passed else '✗'} {rid}  {check}")
         print(f"{sum(1 for *_, ok in ran if ok)}/{len(ran)} checks passed")
         return 0 if all(ok for *_, ok in ran) else 1
+    if argv[:1] == ["add"] and len(argv) == 3:
+        rid = add(root, argv[1], argv[2])
+        start(root, rid)
+        print(detail(root, rid))
+        return 0
     if argv[:1] == ["start"] and len(argv) == 2:
         start(root, argv[1])
         print(detail(root, argv[1]))

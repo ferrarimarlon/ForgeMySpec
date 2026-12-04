@@ -244,11 +244,30 @@
     check: 'test: test_board.BoardTests.test_text_inside_code_blocks_is_spec_not_explanation'
 - id: R18
   name: Instalar em outro projeto
-  status: open
+  status: doing
   title: ForgeMySpec enters another project as one plugin install, nothing copied by hand
   quote: Como esse projeto poderia se integrar a outros projetos para ficar bem mais natural?
   steps:
   - do: plugin manifest carries skills, agent and both hooks
-  - do: hooks call an installed `forgemyspec board`, not PYTHONPATH=src
-  - do: first run creates forgemyspec-board.yaml in the host project
+    check: 'test: test_board.BoardTests.test_the_plugin_manifest_carries_both_hooks'
+  - do: hooks call the plugin's own board code, not PYTHONPATH=src
+    check: 'test: test_board.BoardTests.test_the_plugin_runs_the_board_in_a_project_that_has_no_forgemyspec_source'
+  - do: first request creates forgemyspec-board.yaml in the host project
+    check: 'test: test_board.BoardTests.test_the_first_request_creates_the_board_in_the_project'
   - do: board stays silent in a project that has no board file
+    check: 'test: test_board.BoardTests.test_a_project_without_a_board_is_left_alone'
+  - do: manifests pass `claude plugin validate`
+    check: 'cmd: claude plugin validate . && claude plugin validate plugins/forgemyspec'
+  - {do: installed from the local folder into a clean project and ran there, ok: true}
+  - {do: installed from GitHub (needs the push)}
+  flow:
+  - {in: ["outro projeto, sem ForgeMySpec"]}
+  - {step: INSTALAR, shows: "1 comando: plugin install"}
+  - {step: PLUGIN TRAZ, shows: ["skills + agente", "hook de parada + hook de prompt", "o código do board junto"]}
+  - {step: PRIMEIRO PEDIDO, shows: "cria forgemyspec-board.yaml no projeto"}
+  - {step: RESPOSTAS, shows: "terminam com o board do projeto"}
+  examples:
+  - {given: projeto novo com o plugin e nenhum board, then: hooks não bloqueiam nada}
+  - {given: primeiro pedido que vira requisito, then: board criado na raiz do projeto}
+  - {given: projeto sem pasta src do ForgeMySpec, then: board roda pelo código do plugin}
+  - {given: este repositório, then: continua funcionando igual a hoje}

@@ -218,6 +218,47 @@ class BoardTests(unittest.TestCase):
         form = "```\n" + "\n".join(f"step {n}" for n in range(30)) + "\n```\n" + self.BOARD_LINE
         self.assertEqual(board.hook_stop(self._event("faz o union", form)), {})
 
+    def test_a_project_without_a_board_is_left_alone(self):
+        (self.root / "forgemyspec-board.yaml").unlink()
+        event = {"cwd": str(self.root), "transcript_path": str(self.root / "t.jsonl"),
+                 "last_assistant_message": "long\n" * 9}
+        self.assertEqual(board.hook_stop(event), {})
+        self.assertEqual(board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R1 abcdef"}), {})
+        self.assertFalse((self.root / ".forgemyspec").exists())
+
+    def test_the_first_request_creates_the_board_in_the_project(self):
+        (self.root / "forgemyspec-board.yaml").unlink()
+        self.assertEqual(board.add(self.root, "Login: e-mail", 'ela disse "entra com e-mail"'), "R1")
+        self.assertEqual(board.add(self.root, "Sair", "botão de sair"), "R2")
+        loaded = board.load(self.root)
+        self.assertEqual([r["name"] for r in loaded], ["Login: e-mail", "Sair"])
+        self.assertEqual(loaded[0]["quote"], 'ela disse "entra com e-mail"')
+        self.assertIn("ForgeMySpec · 2 requirements", board.render(self.root))
+
+    def test_the_plugin_runs_the_board_in_a_project_that_has_no_forgemyspec_source(self):
+        launcher = Path(__file__).resolve().parents[1] / "plugins/forgemyspec/bin/forgemyspec-board"
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "CLAUDE_PROJECT_DIR")}
+        (self.root / "forgemyspec-board.yaml").unlink()
+        run = lambda *args, **kw: subprocess.run([str(launcher), *args], cwd=self.root, env=env,
+                                                 capture_output=True, text=True, **kw)
+        told = json.loads(run("hook-prompt", input=json.dumps({"cwd": str(self.root), "prompt": "faz login"})).stdout)
+        self.assertIn(str(launcher) + " add", told["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(json.loads(run("hook-stop", input=json.dumps({"cwd": str(self.root)})).stdout), {})
+        self.assertEqual(run("add", "Login", "faz login").returncode, 0)
+        self.assertIn("ForgeMySpec · 1 requirements", run().stdout)
+        blocked = json.loads(run("hook-stop", input=json.dumps(
+            {"cwd": str(self.root), "last_assistant_message": "done"})).stdout)
+        self.assertIn(str(launcher), blocked["reason"])
+
+    def test_the_plugin_manifest_carries_both_hooks(self):
+        plugin = Path(__file__).resolve().parents[1] / "plugins/forgemyspec"
+        self.assertEqual(json.loads((plugin / ".claude-plugin/plugin.json").read_text())["name"], "forgemyspec")
+        hooks = json.loads((plugin / "hooks/hooks.json").read_text())["hooks"]
+        for event, arg in (("Stop", "hook-stop"), ("UserPromptSubmit", "hook-prompt")):
+            self.assertIn("${CLAUDE_PLUGIN_ROOT}/bin/forgemyspec-board\" " + arg, hooks[event][0]["hooks"][0]["command"])
+        market = json.loads((plugin.parents[1] / ".claude-plugin/marketplace.json").read_text())
+        self.assertEqual(market["plugins"][0]["source"], "./plugins/forgemyspec")
+
 
 if __name__ == "__main__":
     unittest.main()

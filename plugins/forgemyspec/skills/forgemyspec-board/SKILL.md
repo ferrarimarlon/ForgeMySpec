@@ -3,6 +3,8 @@ name: forgemyspec-board
 description: Keeps the conversation as a requirements board. Every user request becomes a requirement with the user's words and checkable steps; each reply ends with the status-bar board printed by the harness, showing which steps have a check that ran and passed and which rest on the model's word alone. Use in every ForgeMySpec session, on every request.
 ---
 
+**Command.** Inside the ForgeMySpec repository the board is `PYTHONPATH=src python3 -m forgemyspec.board`. Installed as a plugin in another project, the prompt hook tells you the command for that project each turn: use it in every place below. There, the first requirement creates the board: `<command> add "<short name>" "<the user's words>"`.
+
 # ForgeMySpec board
 
 The reply is the board, not a running chat. Output goes to building the spec: the flow, the hole or the one

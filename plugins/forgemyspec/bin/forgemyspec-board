@@ -1,0 +1,6 @@
+#!/bin/bash
+# Runs the board from the plugin's own copy of the code, in whatever project the session is in.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export FORGEMYSPEC_BOARD_CMD="$here/forgemyspec-board"
+export PYTHONPATH="$here/../lib${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m forgemyspec.board "$@"
