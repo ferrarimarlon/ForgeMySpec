@@ -14,7 +14,7 @@ Usage (from the project root):
   python3 -m forgemyspec.board verify [R7]     run the checks
   python3 -m forgemyspec.board intake R7       what the approval form in the chat must show
   python3 -m forgemyspec.board hook-prompt     Claude Code UserPromptSubmit hook: records the user's approval
-  python3 -m forgemyspec.board hook-stop       Claude Code Stop hook: a reply without the board goes back once
+  python3 -m forgemyspec.board hook-stop       Claude Code Stop hook: a reply without the board, or with more than two lines of text when the user asked nothing, goes back once
 """
 
 from __future__ import annotations
@@ -676,6 +676,45 @@ def _last_reply(event: Dict[str, Any]) -> str:
     return ""
 
 
+PROSE_LINES, PROSE_CHARS = 2, 300
+ASKED = re.compile(r"(?i)\?|\b(explica|explique|explicar|por que|porque|como|detalha|detalhe|resume|resumo|"
+                   r"explain|why|how|describe|summari[sz]e)\b")
+STOP_PROSE = ("The reply has {lines} lines of text outside code blocks; the limit is {limit}. Output goes to the "
+              "spec: keep the flow, the form and the board in code blocks, and one or two lines of text. Rewrite "
+              "the reply.")
+
+
+def prose(reply: str) -> List[str]:
+    """The reply's text outside fenced code blocks: what is explanation rather than spec."""
+    outside = re.sub(r"```.*?```", "", reply, flags=re.S)
+    return [line for line in outside.splitlines() if line.strip()]
+
+
+def _last_user_text(event: Dict[str, Any]) -> str:
+    """The last message the user typed in this session (tool results and hook feedback do not count)."""
+    try:
+        lines = Path(event.get("transcript_path") or "").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    for line in reversed(lines):
+        if '"user"' not in line:
+            continue
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if entry.get("type") != "user" or entry.get("isSidechain") or entry.get("isMeta") \
+                or entry.get("toolUseResult") is not None:
+            continue
+        content = (entry.get("message") or {}).get("content")
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list) and not any(isinstance(b, dict) and b.get("type") == "tool_result"
+                                                 for b in content):
+            return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    return ""
+
+
 def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
     """Remembers the session transcript; a reply without the board is sent back once to paste it."""
     root = find_root(event.get("cwd"))
@@ -684,6 +723,11 @@ def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
     if (root / BOARD_FILE).exists() and not event.get("stop_hook_active") \
             and not re.search(r"ForgeMySpec · \d+ requirements", _last_reply(event)):
         return {"decision": "block", "reason": STOP_MISSING.format(command=COMMAND)}
+    text = prose(_last_reply(event))
+    if (root / BOARD_FILE).exists() and not event.get("stop_hook_active") \
+            and (len(text) > PROSE_LINES or sum(len(line) for line in text) > PROSE_CHARS) \
+            and not ASKED.search(_last_user_text(event)):
+        return {"decision": "block", "reason": STOP_PROSE.format(lines=len(text), limit=PROSE_LINES)}
     return {}
 
 

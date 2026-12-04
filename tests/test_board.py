@@ -200,5 +200,27 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.hook_stop(with_board), {})
 
 
+class TerseTests(BoardTests):
+    BOARD_LINE = "```\nForgeMySpec · 2 requirements\n```"
+
+    def _event(self, said, reply):
+        transcript = self.root / "t.jsonl"
+        transcript.write_text(json.dumps({"type": "user", "message": {"content": said}}) + "\n")
+        return {"cwd": str(self.root), "transcript_path": str(transcript), "last_assistant_message": reply}
+
+    def test_explanations_nobody_asked_for_send_the_reply_back(self):
+        long = "\n".join(f"- point {n}" for n in range(6)) + "\n" + self.BOARD_LINE
+        self.assertEqual(board.hook_stop(self._event("faz o union", long))["decision"], "block")
+        self.assertEqual(board.hook_stop(self._event("faz o union", "Feito.\n" + self.BOARD_LINE)), {})
+
+    def test_a_question_from_the_user_allows_an_explanation(self):
+        long = "\n".join(f"- point {n}" for n in range(6)) + "\n" + self.BOARD_LINE
+        self.assertEqual(board.hook_stop(self._event("por que ele sumiu?", long)), {})
+
+    def test_text_inside_code_blocks_is_spec_not_explanation(self):
+        form = "```\n" + "\n".join(f"step {n}" for n in range(30)) + "\n```\n" + self.BOARD_LINE
+        self.assertEqual(board.hook_stop(self._event("faz o union", form)), {})
+
+
 if __name__ == "__main__":
     unittest.main()
