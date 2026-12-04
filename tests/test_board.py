@@ -131,7 +131,7 @@ class BoardTests(unittest.TestCase):
         self.assertLessEqual(max(len(line) for line in form.splitlines()), board.NARROW)
         self.assertIn("aprovo R3 " + board.intake_hash(r), form)
         self.assertIn("R3 Coupon [critical]", board.render(self.root))
-        self.assertIn("waiting for your approval", board.render(self.root))
+        self.assertIn("WAITING FOR YOU\n- R3 Coupon [critical]", board.render(self.root))
 
     def test_approval_comes_only_from_the_users_message_and_goes_stale_when_examples_change(self):
         r = self._with_examples()
@@ -139,7 +139,7 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.approval(self.root, r), "waiting")
         board.hook_prompt({"cwd": str(self.root), "prompt": "Caso 1: Certo · Aprovacao: Aprovo " + board.intake_tag(r)})
         self.assertEqual(board.approval(self.root, r), "approved")
-        self.assertNotIn("waiting for your approval", board.render(self.root))
+        self.assertNotIn("WAITING FOR YOU", board.render(self.root))
         changed = self._with_examples(then="closes at 70")
         self.assertEqual(board.approval(self.root, changed), "stale")
 

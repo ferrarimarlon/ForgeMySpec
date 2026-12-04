@@ -360,18 +360,22 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
                         + [f"{n} {s}" for s, n in rest.items() if s in ("failed", "stale")])]
     if focus:
         state = approvals.get(focus["id"])
-        lines += ["", "NOW"] + _wrap(label(focus) + (f" · {APPROVAL_TEXT[state]}" if state else ""), "", "  ")
+        lines += ["", "NOW"] + _wrap(label(focus), "", "  ")
         if focus.get("name"):
             lines += _wrap(focus.get("title", ""), "  ", "  ")
         if focus.get("quote"):
             lines += [""] + _wrap(focus["quote"], "you said: ", "  ", max_lines=5)
         if focus.get("next"):
             lines += [""] + _wrap(focus["next"], "next: ", "  ")
+        if state == "approved":
+            lines += ["", "examples approved by you"]
     asking = [r for r in active if approvals.get(r["id"]) in ("waiting", "stale", "rejected")]
     if asking or waiting:
         lines += ["", "WAITING FOR YOU"]
     for r in asking:
-        lines += _wrap(f"{label(r)} · {APPROVAL_TEXT[approvals[r['id']]]}", "- ", "  ")
+        lines += _wrap(label(r), "- ", "  ")
+        if approvals[r["id"]] != "waiting":
+            lines.append(f"  {APPROVAL_TEXT[approvals[r['id']]]}")
         lines.append(f"  reply: aprovo {r['id']} {intake_hash(r)}")
     for r in waiting:
         lines += _wrap(f"{label(r)} · {r['waiting']}", "- ", "  ")
