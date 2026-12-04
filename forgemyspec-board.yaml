@@ -192,6 +192,7 @@
       quem ativa:
         values: [só você chamando a skill, você chama e o Claude também ativa sozinho]
         ask: "quem ativa a especificação: só você, ou o Claude também quando vê um pedido?"
+    fixed: {quem ativa: você chama e o Claude também ativa sozinho}
   examples:
   - {given: "Você conversa, pergunta ou pede uma consulta", then: "nada de formulário nem requisito novo, a conversa segue normal"}
   - {given: "Você chama a skill de especificação com um pedido", then: "um agente dedicado explode o pedido em requisitos com exemplos e perguntas em aberto"}
