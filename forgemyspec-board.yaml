@@ -359,13 +359,20 @@
   - {given: qualquer tela, then: nenhuma linha passa de 44 caracteres}
 - id: R21
   name: Rodar o teste pela caixinha
-  status: open
+  status: done
+  critical: false
   title: From the box the user fires the requirement's test and sees a progress bar and pass or fail
   quote: Se nessa caixinha eu pudesse interagir clicando num link onde você rodasse o teste do requisito na lata. E aí já me desse ali uma progress bar do que estaria acontecendo. E se o teste falha, o passa.
+  steps:
+  - do: caixa do teste com barra, cada check e PASSOU ou FALHOU
+    check: 'test: test_board.BoardTests.test_the_test_box_shows_the_bar_each_check_and_the_verdict_in_one_box'
+  - do: requisito sem check diz SEM TESTE
+    check: 'test: test_board.BoardTests.test_the_test_box_says_passed_or_no_test'
+  - {do: uma caixa só por resposta e botão de toque - na skill e no CLAUDE.md, ok: true}
   flow:
   - {in: ["caixinha de um requisito (R18)"]}
   - step: VOCÊ DISPARA O TESTE
-    shows: ["como: ???"]
+    shows: ["toca no botão Testar R18"]
   - step: CLAUDE RODA OS CHECKS DO R18
     shows: ["um por um, na hora"]
   - step: TELA NO CHAT
@@ -379,14 +386,9 @@
     - " ✗ manifesto válido"
     - "   erro: linha que falhou"
     - "FALHOU · 1 de 5"
-  questions:
-  - ask: Link dentro da caixinha não é clicável (ela é texto). Como você dispara?
-    options:
-    - "botão de toque: a caixinha vem com um botão 'Testar R18' logo abaixo"
-    - "digitar: testa R18"
-    - os dois
   examples:
   - {given: todos os checks passam, then: "barra cheia e PASSOU · 5 de 5"}
   - {given: um check falha, then: "✗ no check, a linha do erro, e FALHOU · 1 de 5"}
   - {given: requisito sem nenhum check, then: "diz 'sem teste' em vez de PASSOU"}
   - {given: checks demorados, then: a barra anda a cada check terminado}
+  - {given: resposta com teste, then: "uma caixa só - a do teste, com a contagem do board na última linha"}

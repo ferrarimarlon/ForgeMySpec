@@ -3,6 +3,8 @@ name: forgemyspec-board
 description: Keeps the conversation as a requirements board. Every user request becomes a requirement with the user's words and checkable steps; each reply ends with the status-bar board printed by the harness, showing which steps have a check that ran and passed and which rest on the model's word alone. Use in every ForgeMySpec session, on every request.
 ---
 
+**One box per reply.** A reply carries a single code block: the form when something waits for approval, the test box when a test ran, otherwise the board. Never two. Approval and "run the test" are asked with a tap (AskUserQuestion: `Aprovo R<n> <hash>`, `Testar R<n>`), with the whole case in the question itself, because the dialog hides the text above it. On `Testar R<n>` run `<command> test R<n>` and paste its output whole as the box.
+
 **Command.** Inside the ForgeMySpec repository the board is `PYTHONPATH=src python3 -m forgemyspec.board`. Installed as a plugin in another project, the prompt hook tells you the command for that project each turn: use it in every place below. There, the first requirement creates the board: `<command> add "<short name>" "<the user's words>"`.
 
 # ForgeMySpec board

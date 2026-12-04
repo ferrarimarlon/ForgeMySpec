@@ -163,6 +163,11 @@ def _checks(root: Path) -> Dict[str, Dict[str, Any]]:
 
 
 def run_check(root: Path, check: str, timeout: int = 900) -> bool:
+    return run_check_with_error(root, check, timeout)[0]
+
+
+def run_check_with_error(root: Path, check: str, timeout: int = 900) -> Tuple[bool, str]:
+    """Runs one check; on failure also gives the line that says why."""
     kind, _, body = check.partition(":")
     body = body.strip()
     env = dict(os.environ)
@@ -172,11 +177,14 @@ def run_check(root: Path, check: str, timeout: int = 900) -> bool:
     elif kind == "cmd":
         argv = ["/bin/sh", "-c", body]
     else:
-        return False
+        return False, "check desconhecido"
     try:
-        return subprocess.run(argv, cwd=str(root), env=env, capture_output=True, timeout=timeout).returncode == 0
+        done = subprocess.run(argv, cwd=str(root), env=env, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        return False
+        return False, f"passou de {timeout}s"
+    lines = [line.strip() for line in (done.stdout + "\n" + done.stderr).splitlines() if line.strip()]
+    why = next((line for line in reversed(lines) if re.search(r"Error|error|✗|❯", line)), lines[-1] if lines else "")
+    return done.returncode == 0, "" if done.returncode == 0 else why
 
 
 def verify(root: Path, rid: Optional[str] = None) -> List[Tuple[str, str, bool]]:
@@ -200,6 +208,37 @@ def verify(root: Path, rid: Optional[str] = None) -> List[Tuple[str, str, bool]]
             ran.append((r["id"], check, done[check]))
     (state_dir(root) / CHECKS_FILE).write_text(json.dumps(results, indent=1), encoding="utf-8")
     return ran
+
+
+def test_box(root: Path, rid: str, progress_to: Any = None) -> str:
+    """Runs one requirement's checks now and gives the single box of the reply: a bar, each check passed or
+    failed with the line that failed, the verdict, and the board's count last. The bar moves on `progress_to` as
+    each check ends."""
+    r = next((x for x in load(root) if str(x["id"]).lower() == rid.lower()), None)
+    if r is None:
+        return f"Não existe {rid} no board."
+    steps = [s for s in r.get("steps") or [] if isinstance(s, dict) and s.get("check")]
+    width = NARROW - 12
+    head = _wrap(f"TESTE · {r.get('name') or r.get('title', '')} ({r['id']})")
+    fp, results, rows, passed = fingerprint(root), _checks(root), [], 0
+    for n, step in enumerate(steps, 1):
+        started = time.time()
+        ok, why = run_check_with_error(root, step["check"])
+        results[step["check"]] = {"passed": ok, "fingerprint": fp, "ran_at": _now(),
+                                  "seconds": round(time.time() - started, 1)}
+        passed += ok
+        rows += _wrap(str(step.get("do", step["check"])), f" {'✔' if ok else '✗'} ", "   ")
+        if not ok:
+            rows += _wrap(why, "   erro: ", "   ", max_lines=3)
+        if progress_to:
+            print(f"{bar(n, len(steps), width)}  {n} de {len(steps)}", file=progress_to, flush=True)
+    if steps:
+        (state_dir(root) / CHECKS_FILE).write_text(json.dumps(results, indent=1), encoding="utf-8")
+    failed = len(steps) - passed
+    verdict = "SEM TESTE · nenhum check neste requisito" if not steps else \
+        f"FALHOU · {failed} de {len(steps)}" if failed else f"PASSOU · {passed} de {len(steps)}"
+    body = [f"{bar(passed, len(steps), width)}  {passed} de {len(steps)}"] + rows if steps else []
+    return "\n".join(head + body + [verdict, "", render(root).splitlines()[-1]])
 
 
 def step_state(step: Dict[str, Any], results: Dict[str, Dict[str, Any]], fp: str) -> str:
@@ -786,6 +825,9 @@ def main(argv: List[str]) -> int:
         rid = add(root, argv[1], argv[2])
         start(root, rid)
         print(detail(root, rid))
+        return 0
+    if argv[:1] in (["test"], ["testa"]) and len(argv) == 2:
+        print(test_box(root, argv[1], progress_to=sys.stderr))
         return 0
     if argv[:1] == ["start"] and len(argv) == 2:
         start(root, argv[1])

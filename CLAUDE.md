@@ -32,7 +32,8 @@ Remote Control) and wait until the user's own message approves it (`aprovo R<n> 
 never work on unapproved examples. Then work on it,
 run `verify` when steps have checks, and end the reply with the output of
 `PYTHONPATH=src python3 -m forgemyspec.board` (compact, 4-5 lines), whole, in a code block, plus at most one line of
-text. Explain only when the user asks ("abre R<n>" → `python3 -m forgemyspec.board R<n>`; "board completo" →
+text. One box per reply: the form, or the test box (`board test R<n>`, fired by the user's tap on `Testar R<n>`), or the
+board, never two. Explain only when the user asks ("abre R<n>" → `python3 -m forgemyspec.board R<n>`; "board completo" →
 `python3 -m forgemyspec.board full`). See `/forgemyspec-board`.
 
 ## Amend Workflow

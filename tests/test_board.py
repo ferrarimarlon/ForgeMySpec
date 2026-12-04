@@ -265,6 +265,27 @@ class BoardTests(unittest.TestCase):
         market = json.loads((plugin.parents[1] / ".claude-plugin/marketplace.json").read_text())
         self.assertEqual(market["plugins"][0]["source"], "./plugins/forgemyspec")
 
+    def test_the_test_box_shows_the_bar_each_check_and_the_verdict_in_one_box(self):
+        import io
+        moving = io.StringIO()
+        box = board.test_box(self.root, "R1", progress_to=moving)
+        lines = box.splitlines()
+        self.assertEqual(lines[0], "TESTE · First requirement (R1)")
+        self.assertTrue(lines[1].endswith("  1 de 2"))
+        self.assertIn(" ✔ passing check", lines)
+        self.assertIn(" ✗ failing check", lines)
+        self.assertIn("FALHOU · 1 de 2", lines)
+        self.assertRegex(lines[-1], r"^feitos 1 de 2")
+        self.assertEqual([m.split("  ")[-1] for m in moving.getvalue().splitlines()], ["1 de 2", "2 de 2"])
+        self.assertLessEqual(max(len(line) for line in lines), board.NARROW)
+        self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": "```\n" + box + "\n```"}), {})
+
+    def test_the_test_box_says_passed_or_no_test(self):
+        (self.root / "forgemyspec-board.yaml").write_text(BOARD.replace('"cmd: false"', '"cmd: true "'))
+        self.assertIn("PASSOU · 2 de 2", board.test_box(self.root, "R1"))
+        self.assertIn("SEM TESTE", board.test_box(self.root, "R2"))
+        self.assertNotIn("PASSOU", board.test_box(self.root, "R2"))
+
 
 if __name__ == "__main__":
     unittest.main()
