@@ -144,6 +144,8 @@
     check: 'test: test_board.BoardTests.test_approval_typed_on_a_phone_without_brackets_counts'
   - do: board and form are vertical, no line over 44 characters, words instead of marks (fits a tablet or phone)
     check: 'test: test_board.BoardTests.test_compact_board_is_short_and_keeps_the_hook_marker'
+  - do: the user can tap to approve (AskUserQuestion); the board reads the pick from the session record, never from tool output or the model's text
+    check: 'test: test_board.BoardTests.test_approval_is_read_from_the_session_only_where_the_user_spoke'
   - do: user tried the real form in the chat and the approval was recorded
   questions:
   - {ask: "Antes da sua aprovação, o que acontece se o Claude tentar escrever código?", options: ["Um hook bloqueia", "Só aparece aviso no board"]}

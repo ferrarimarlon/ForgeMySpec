@@ -379,6 +379,7 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
 
 
 def render(root: Path, full: bool = False) -> str:
+    harvest(root)
     reqs = load(root)
     act = activity(root)
     refreshed = refresh(root)
@@ -512,10 +513,47 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
     return state
 
 
+def harvest(root: Path) -> int:
+    """Copies the user's approvals from the session transcript into the ledger. Two sources count, both written by
+    Claude Code and not by the model: a message the user typed, and the option the user picked in an
+    AskUserQuestion dialog (its `answers`). Output of other tools never counts."""
+    path = transcript(root)
+    if not path:
+        return 0
+    seen = {e.get("uuid") for e in _ledger(root) if e.get("event") == "user-approval"}
+    found = 0
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if '"type":"user"' not in line or not APPROVE.search(line):
+            continue
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if entry.get("type") != "user" or entry.get("isSidechain") or entry.get("uuid") in seen:
+            continue
+        result, content = entry.get("toolUseResult"), (entry.get("message") or {}).get("content")
+        if isinstance(result, dict) and isinstance(result.get("questions"), list) \
+                and isinstance(result.get("answers"), dict):
+            text = " · ".join(str(v) for v in result["answers"].values())
+        elif result is None and isinstance(content, str):
+            text = content
+        elif result is None and isinstance(content, list) and not any(
+                isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+            text = "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+        else:
+            continue
+        if APPROVE.search(text):
+            _append_ledger(root, {"event": "user-approval", "text": text[:4000], "uuid": entry.get("uuid"),
+                                  "ts": entry.get("timestamp") or _now()})
+            found += 1
+    return found
+
+
 def intake(root: Path, rid: str) -> str:
     """The approval form for one requirement, as plain text: it must be readable in any client (terminal, Remote
     Control, phone), so it is vertical, no line wider than NARROW, and pasted whole in a code block. A drawn form
     is only an extra on top of it."""
+    harvest(root)
     r = next((x for x in load(root) if str(x["id"]).lower() == rid.lower()), None)
     if r is None:
         return f"No requirement {rid} on the board."

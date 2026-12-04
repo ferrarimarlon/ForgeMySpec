@@ -34,8 +34,11 @@ The reply is the board, not a running chat.
 
    Then run `PYTHONPATH=src python3 -m forgemyspec.board intake R7` and paste its output whole, in a code block,
    in the reply. That text is the form: it is the only thing sure to reach the user in every client (terminal,
-   Remote Control, phone). A drawn form (`show_widget`) or `AskUserQuestion` may be added on top, never instead:
-   over Remote Control they do not appear. Stop there and wait. The user approves by replying
+   Remote Control, phone). Then ask with `AskUserQuestion`, so the user can tap instead of type: one question per
+   open question, and a last one for the approval whose first option label is exactly `Aprovo R7 <hash>` (add
+   "crítico" / "comum" variants when `critical` is not set). The board reads the picked option from the session
+   record, which you cannot write. A drawn form (`show_widget`) is only an extra: over Remote Control it does not
+   appear. The user approves by replying
    `aprovo R7 <hash>` as the form says, or asks for a fix by example number. The approval counts only when it
    arrives in a message the user sent (a hook
    records it; you cannot record it yourself). After the reply: write the answers into `questions[].answer`, fix
