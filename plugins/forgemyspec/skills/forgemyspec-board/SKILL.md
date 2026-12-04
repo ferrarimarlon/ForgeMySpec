@@ -5,6 +5,8 @@ description: Keeps the conversation as a requirements board. Every user request 
 
 **One box per reply.** A reply carries a single code block: the form when something waits for approval, the test box when a test ran, otherwise the board. Never two. Approval and "run the test" are asked with a tap (AskUserQuestion: `Aprovo R<n> <hash>`, `Testar R<n>`), with the whole case in the question itself, because the dialog hides the text above it. On `Testar R<n>` run `<command> test R<n>` and paste its output whole as the box.
 
+**Blast.** Give each requirement `files:` (glob patterns of what it may touch). The board command prints the Blast above the board, in the same box, whenever the changed files differ from the last reply: module > file, share of lines changed since the requirement in focus started, and who signs each file (✔ approved requirement, ~ not approved, ✗ no requirement). `<command> blast` prints it on demand.
+
 **Command.** Inside the ForgeMySpec repository the board is `PYTHONPATH=src python3 -m forgemyspec.board`. Installed as a plugin in another project, the prompt hook tells you the command for that project each turn: use it in every place below. There, the first requirement creates the board: `<command> add "<short name>" "<the user's words>"`.
 
 # ForgeMySpec board

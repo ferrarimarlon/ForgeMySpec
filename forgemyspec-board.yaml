@@ -186,7 +186,12 @@
   - {given: "O agente entrega os requisitos", then: "o formulário abre na conversa principal, porque o agente não consegue mostrar formulário nem receber a sua resposta"}
 - id: R15
   name: Blast por módulo
-  status: open
+  status: done
+  files: ["src/forgemyspec/board.py", "tests/test_board.py"]
+  steps:
+  - do: árvore módulo > arquivo com % mudado, quem firma cada arquivo e o resumo
+    check: 'test: test_board.BoardTests.test_blast_shows_modules_files_share_changed_and_who_signs_each'
+  - {do: mede desde o início do requisito em andamento; aparece no board só quando os arquivos mudaram, ok: true}
   title: Blast - linhagem do que está mudando, por módulo, com ou sem especificação
   quote: Uma coisa que vai ser fenomenal, o Blast. Quando a gente tiver num projeto muito grande, a gente tem que ter uma linhagem do que ele tá tocando, num resumo, nesse prompt aqui, em hierarquia. E aí eu consigo ver a porcentagem do que está mudando em cada um dos módulos e se está firmado com uma especificação ou não.
   flow:
@@ -215,6 +220,7 @@
 - id: R16
   name: Sets para txt
   status: done
+  files: ["examples/set_transform/*", "tests/test_set_transform.py"]
   title: Transformação em Python - union, join, select maior que 10, saída em txt
   quote: Eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o resultado vai ser escrito no arquivo txt.
   critical: false
@@ -259,6 +265,7 @@
 - id: R18
   name: Instalar em outro projeto
   status: doing
+  files: ["plugins/forgemyspec/*", "plugins/forgemyspec/*/*", ".claude-plugin/*", "README.md"]
   title: ForgeMySpec enters another project as one plugin install, nothing copied by hand
   quote: Como esse projeto poderia se integrar a outros projetos para ficar bem mais natural?
   steps:

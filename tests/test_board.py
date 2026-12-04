@@ -341,6 +341,50 @@ class BoardTests(unittest.TestCase):
         self.assertIn("PASSOS\n ✔ passing check\n ✗ failing check\n ? only claimed\n · not done yet", screen)
         self.assertLessEqual(max(len(line) for line in screen.splitlines()), board.NARROW)
 
+    def _committed(self, extra):
+        (self.root / "forgemyspec-board.yaml").write_text(BOARD + extra)
+        (self.root / "lib").mkdir()
+        (self.root / "lib" / "a.py").write_text("1\n2\n3\n4\n")
+        (self.root / "lib" / "b.py").write_text("1\n2\n3\n4\n")
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+        subprocess.run(git + ["add", "-A"], cwd=self.root, check=True)
+        subprocess.run(git + ["commit", "-qm", "base"], cwd=self.root, check=True)
+
+    def test_blast_shows_modules_files_share_changed_and_who_signs_each(self):
+        self._committed("""
+- id: R3
+  status: open
+  name: Coupon
+  files: ["lib/a.py"]
+  examples:
+  - {given: cart, then: closes}
+- id: R4
+  status: open
+  name: Pending
+  files: ["new/*"]
+  examples:
+  - {given: x, then: y}
+""")
+        self.assertEqual(board.blast(self.root), "")
+        self.assertEqual(board.blast_if_new(self.root), "")
+        r3 = next(r for r in board.load(self.root) if r["id"] == "R3")
+        board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R3 " + board.intake_hash(r3)})
+        board.start(self.root, "R3")
+        (self.root / "lib" / "a.py").write_text("1\n2\n3\nX\n")       # 1 added + 1 deleted of 5
+        (self.root / "code.py").write_text("x = 2\n")                    # no requirement covers it
+        (self.root / "new").mkdir()
+        (self.root / "new" / "c.py").write_text("1\n2\n")                # untracked, requirement not approved
+        text = board.blast(self.root)
+        lines = text.splitlines()
+        self.assertEqual(lines[0], "BLAST · 3 arquivos · 3 módulos")
+        self.assertRegex(text, r"lib +25%\n  a\.py +40%  ✔ Coupon \(R3\)")
+        self.assertRegex(text, r"  code\.py +100%  ✗ sem spec")
+        self.assertRegex(text, r"  c\.py +100%  ~ Pending \(R4\)")
+        self.assertEqual(lines[-2:], ["firmado 33% · não aprovado 33%", "sem spec 33%"])
+        self.assertLessEqual(max(len(line) for line in lines), board.NARROW)
+        self.assertEqual(board.blast_if_new(self.root), text)
+        self.assertEqual(board.blast_if_new(self.root), "")
+
 
 if __name__ == "__main__":
     unittest.main()
