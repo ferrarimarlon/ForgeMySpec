@@ -179,3 +179,18 @@
   - {given: "Um arquivo mudado não pertence a nenhum requisito", then: "ele aparece como sem especificação"}
   - {given: "Um arquivo mudado pertence a um requisito ainda não aprovado", then: "ele aparece como especificação não aprovada"}
   - {given: "O blast termina", then: "uma linha de resumo diz quanto da mudança total está firmado e quanto está sem especificação"}
+- id: R16
+  status: open
+  title: Transformação em Python - união de duas sets, filtro maior que 10, saída em txt
+  quote: Eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o resultado vai ser escrito no arquivo txt.
+  questions:
+  - {ask: "Na terceira set, o que você quer dizer com join?", options: ["União, todos os valores das duas sem repetir", "Só os valores que estão nas duas (interseção)"]}
+  - {ask: "De onde vêm as duas sets?", options: ["Fixas no código, como exemplo", "Passadas como argumento de uma função", "Lidas de dois arquivos txt"]}
+  - {ask: "Como os valores ficam no txt?", options: ["Um por linha, em ordem crescente", "Todos numa linha, separados por vírgula"]}
+  examples:
+  - {given: "A = {1, 5, 12} e B = {5, 20, 30}", then: "a terceira set fica {1, 5, 12, 20, 30}"}
+  - {given: "A terceira set é {1, 5, 12, 20, 30}", then: "a quarta set fica {12, 20, 30}"}
+  - {given: "A terceira set tem o valor 10", then: "o 10 fica de fora, só entra o que é maior que 10"}
+  - {given: "O valor 5 está em A e em B", then: "ele aparece uma vez só na terceira set"}
+  - {given: "Nenhum valor é maior que 10", then: "o arquivo txt é criado vazio"}
+  - {given: "A quarta set é {12, 20, 30}", then: "o txt tem 12, 20 e 30, um por linha, em ordem crescente"}
