@@ -62,6 +62,50 @@
   - do: check strength measured (mutation), so a trivial check does not earn a tick
   - do: independent blind verifier for done requirements
   next: 'done now: honest labels, self-running checks; next: user-locked checks, check strength (mutation), independent verifier'
+  flow:
+  - {in: ["os casos que você aprovou", "os checks que o Claude escreveu", "o código do requisito"]}
+  - step: CADA CASO TEM CHECK?
+    shows:
+    - "COBERTURA · Sets para txt"
+    - " caso 1 ✔ tem check"
+    - " caso 2 ✔ tem check"
+    - " caso 3 ✗ sem check"
+  - step: O CHECK PEGA ERRO?
+    shows:
+    - "o harness estraga o código de propósito"
+    - "(troca > por >=, tira uma linha, inverte"
+    - "um sim/não) e roda os checks de novo"
+    - "FORÇA · 7 de 9 estragos pegos"
+    - " ✗ linha 12: > virou >= e nada falhou"
+  - step: MEXERAM NO CHECK DEPOIS?
+    shows:
+    - "check alterado depois da sua aprovação"
+    - "volta a pedir aprovação"
+  examples:
+  - {given: caso aprovado que nenhum check cobre, then: "aparece como sem check e o requisito não fecha como feito"}
+  - {given: check que continua passando com o código estragado, then: "aparece como check fraco, com a linha que ninguém pegou"}
+  - {given: todos os estragos são pegos, then: "FORÇA cheia e o requisito pode fechar"}
+  - {given: o Claude muda um check de um requisito já aprovado, then: "a aprovação cai e o board pede outra"}
+  - {given: requisito sem código (só texto ou decisão), then: "sem teste de força, e o board diz isso"}
+  model:
+    inputs: [casos aprovados, checks, código]
+    steps:
+    - {step: COBERTURA, needs: 2, takes: [casos aprovados, checks], gives: casos sem check}
+    - {step: FORÇA, needs: 2, takes: [checks, código], gives: estragos não pegos}
+    - {step: TRAVA, needs: 2, takes: [checks, casos aprovados], gives: aprovação em dia}
+    terms:
+      caso: [com check, sem check]
+      estrago: [pego, não pego]
+      pode fechar: [sim, não]
+    rules:
+    - {when: {caso: sem check}, then: {pode fechar: não}, text: caso sem check não fecha, from: caso 1}
+    - {when: {estrago: não pego}, then: {pode fechar: não}, text: check fraco não fecha, from: caso 2}
+    - {when: {caso: com check, estrago: pego}, then: {pode fechar: sim}, text: coberto e forte fecha, from: caso 3}
+    assumed:
+      onde o harness estraga: só nos arquivos declarados no requisito (files)
+      quantos estragos: até 20 por requisito, para não demorar
+      código estragado: é sempre desfeito no fim, mesmo se der erro
+
 - id: R7
   name: CI verde
   status: done
