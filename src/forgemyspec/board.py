@@ -71,7 +71,7 @@ FORM_LINE = re.compile(r"CERTO\?\s+aprovo\s+(R\d+)\s+([0-9a-f]{6})")
 HOLE = "???"
 APPROVAL_TEXT = {"holes": "tem um buraco para preencher", "approved": "aprovado por você",
                  "waiting": "falta você aprovar", "stale": "mudou, aprove de novo",
-                 "rejected": "você marcou um caso errado"}
+                 "rejected": "você marcou um caso errado", "sim": "travado pelo simulador"}
 BOARD_MARK = re.compile(r"feitos \d+ de \d+|ForgeMySpec · \d+ requi\w+")  # the line the Stop hook looks for
 RULE = "━" * NARROW
 CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
@@ -440,7 +440,7 @@ def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[st
             lines += _wrap(focus["next"], " próximo: ", "   ")
         lines.append("")
     asking = [r for r in active if r is not focus
-              and approvals.get(r["id"]) in ("holes", "waiting", "stale", "rejected")]
+              and approvals.get(r["id"]) in ("holes", "sim", "waiting", "stale", "rejected")]
     if asking:
         lines.append(f"FALTA VOCÊ APROVAR · {len(asking)}")
         for r in asking:
@@ -705,6 +705,17 @@ def intake_tag(r: Dict[str, Any]) -> str:
     return f"{r['id']} [{intake_hash(r)}]"
 
 
+def simulation(root: Path, r: Dict[str, Any]) -> Dict[str, Any]:
+    """The constraint simulator's verdict and its lines, wrapped to the narrow width."""
+    from . import simulator
+    result = simulator.simulate(load(root), r)
+    lines: List[str] = []
+    for line in result["lines"]:
+        pad = " " * (len(line) - len(line.lstrip()))
+        lines += _wrap(line.strip(), pad, pad + "  ")
+    return {"verdict": result["verdict"], "lines": lines}
+
+
 def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
     """approved | waiting | stale | rejected, or None when the requirement has no examples.
 
@@ -713,6 +724,8 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
         return None
     if holes(r):
         return "holes"
+    if "model" in r and simulation(root, r)["verdict"] in ("travado", "conflito"):
+        return "sim"
     current, state = intake_hash(r), "waiting"
     for entry in _ledger(root):
         if entry.get("event") != "user-approval":
@@ -789,6 +802,8 @@ def intake(root: Path, rid: str) -> str:
                                      "mostrar o formulário"))
     state = approval(root, r)
     out += [APPROVAL_TEXT[state], RULE]
+    if "model" in r:
+        out += simulation(root, r)["lines"] + [""]
     if flow(r):
         out += ["COMO FUNCIONA"] + flow_diagram(r) + [""]
     if examples(r):
@@ -808,6 +823,10 @@ def intake(root: Path, rid: str) -> str:
         out.pop()
     if state == "holes":
         out += [RULE, "FALTA PREENCHER", " responda o que vai em [ ??? ]"]
+    elif state == "sim":
+        out += [RULE, "FALTA RESOLVER", " responda o que o simulador apontou"]
+    elif state != "approved" and "model" not in r:
+        out += [RULE, "FALTA O MODELO", " o simulador ainda não rodou neste", " requisito: escreva `model` nele"]
     elif state != "approved":
         out += [RULE, f"CERTO?   aprovo {r['id']} {intake_hash(r)}", "ERRADO?  nº do caso + como é"]
     return "\n".join(out)
@@ -1005,6 +1024,10 @@ def main(argv: List[str]) -> int:
         return 0
     if argv[:1] == ["full"]:
         print(render(root, full=True))
+        return 0
+    if argv[:1] in (["simulate"], ["simula"]) and len(argv) == 2:
+        r = next((x for x in load(root) if str(x["id"]).lower() == argv[1].lower()), None)
+        print("\n".join(simulation(root, r)["lines"]) if r else f"Não existe {argv[1]} no board.")
         return 0
     if argv[:1] == ["blast"]:
         print(blast(root) or "BLAST · nada mudou")

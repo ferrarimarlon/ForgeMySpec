@@ -114,6 +114,7 @@ class BoardTests(unittest.TestCase):
   status: open
   title: Coupon
   critical: true
+  model: {}
   examples:
   - {given: cart 100 with a 20% coupon, then: THEN}
   - {given: expired coupon, then: refused}
@@ -384,6 +385,107 @@ class BoardTests(unittest.TestCase):
         self.assertLessEqual(max(len(line) for line in lines), board.NARROW)
         self.assertEqual(board.blast_if_new(self.root), text)
         self.assertEqual(board.blast_if_new(self.root), "")
+
+    def _model(self, body, more=""):
+        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+- id: R5
+  status: open
+  name: Caso
+  examples:
+  - {given: a, then: b}
+  model:
+""" + body + more)
+        return next(r for r in board.load(self.root) if r["id"] == "R5")
+
+    def test_simulator_opens_the_hole_of_a_step_that_lacks_an_input(self):
+        r = self._model("""    inputs: [A, B]
+    steps:
+    - {step: UNION, needs: 2, takes: [A, B], gives: U}
+    - {step: JOIN, needs: 2, takes: [U], gives: T, ask: "join com quem?"}
+    - {step: SELECT, needs: 1, takes: [T], gives: Q}
+""")
+        sim = board.simulation(self.root, r)
+        self.assertEqual(sim["verdict"], "travado")
+        self.assertIn(" ① UNION   precisa 2 · tem 2  ✔", sim["lines"])
+        self.assertIn(" ② JOIN    precisa 2 · tem 1  ✗", sim["lines"])
+        self.assertIn("    falta: join com quem?", sim["lines"])
+        self.assertEqual(sim["lines"][-1], "TRAVADO · falta 1 entrada")
+        self.assertEqual(board.approval(self.root, r), "sim")
+        form = board.intake(self.root, "R5")
+        self.assertNotIn("CERTO?", form)
+        self.assertIn("FALTA RESOLVER", form)
+        board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R5 " + board.intake_hash(r)})
+        self.assertEqual(board.approval(self.root, r), "sim")
+
+    def test_simulator_shows_two_business_rules_that_collide_in_one_case(self):
+        r = self._model("""    terms: {cliente: [comum, vip], valor: [até 500, acima de 500]}
+    rules:
+    - {when: {cliente: vip}, then: {aprovacao: na hora}, text: cliente VIP é aprovado na hora, from: caso 1}
+""", """
+- id: R6
+  status: open
+  name: Alçada
+  model:
+    terms: {aprovacao: [na hora, gerente]}
+    rules:
+    - {when: {valor: acima de 500}, then: {aprovacao: gerente}, text: acima de R$ 500 o gerente aprova, from: caso 2}
+""")
+        sim = board.simulation(self.root, r)
+        self.assertEqual(sim["verdict"], "conflito")
+        text = "\n".join(sim["lines"])
+        self.assertIn("CONFLITO · cliente vip, valor acima de 500", text)
+        self.assertIn(" R5 cliente VIP é aprovado na hora", text)
+        self.assertIn(" na hora ou gerente?", text)
+        self.assertIn("limitantes: R5 caso 1 · R6 caso 2", text)
+        self.assertEqual(board.approval(self.root, r), "sim")
+        self.assertLessEqual(max(len(line) for line in sim["lines"]), board.NARROW)
+
+    def test_simulator_stops_on_a_word_nobody_defined_and_passes_once_defined(self):
+        body = """    uses: {cliente antigo: "quanto tempo? quantas compras?"}
+"""
+        sim = board.simulation(self.root, self._model(body))
+        self.assertEqual(sim["verdict"], "travado")
+        self.assertIn("cliente antigo não está definido", "\n".join(sim["lines"]))
+        defined = self._model(body + "    defs: {cliente antigo: comprou há mais de 1 ano}\n")
+        self.assertEqual(board.simulation(self.root, defined)["verdict"], "fechou")
+
+    def test_simulator_counts_what_is_still_open_and_asks_what_decides_most(self):
+        body = """    choices:
+      ordenada: {values: [sim, não], ask: "a saída é ordenada?"}
+      separador: [linha, vírgula, espaço]
+    rules:
+    - {when: {ordenada: não}, then: {separador: linha}}
+"""
+        sim = board.simulation(self.root, self._model(body))
+        self.assertEqual(sim["verdict"], "aberto")
+        self.assertIn("ABERTO · 4 saídas possíveis", sim["lines"])
+        self.assertIn(" a saída é ordenada?  (4 → 3)", sim["lines"])
+        self.assertEqual(board.approval(self.root, self._model(body)), "waiting")
+        closed = board.simulation(self.root, self._model(body + "    fixed: {ordenada: não}\n"))
+        self.assertEqual(closed["verdict"], "fechou")
+        self.assertIn(" separador: linha", closed["lines"])
+
+    def test_simulator_solves_rules_without_any_number_and_shows_the_cases(self):
+        sim = board.simulation(self.root, self._model("""    terms: {papel: [admin, leitor], status: [rascunho, publicado], pode editar: [sim, não]}
+    rules:
+    - {when: {papel: leitor}, then: {pode editar: não}}
+    - {when: {papel: admin, status: rascunho}, then: {pode editar: sim}}
+"""))
+        self.assertEqual(sim["verdict"], "fechou")
+        self.assertIn(" admin, rascunho → sim", sim["lines"])
+        self.assertIn(" leitor, rascunho → não", sim["lines"])
+
+    def test_a_form_without_a_model_cannot_be_approved_by_a_plain_yes(self):
+        (self.root / "forgemyspec-board.yaml").write_text(BOARD + """
+- id: R5
+  status: open
+  name: Sem modelo
+  examples:
+  - {given: a, then: b}
+""")
+        form = board.intake(self.root, "R5")
+        self.assertIn("FALTA O MODELO", form)
+        self.assertNotIn("CERTO?", form)
 
 
 if __name__ == "__main__":
