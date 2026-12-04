@@ -717,6 +717,33 @@ DAFNY  contract: ["só fica quem é maior que dez"]
         (self.root / "dafny" / "bad.dfy").write_text("function F(x: int): int\n  ensures F(x) > x\n{ x }\n")
         self.assertIsNone(proved.generated(self.root, "bad"))               # not proved, nothing to run
 
+    def test_a_form_alone_is_the_box_of_its_reply(self):
+        self._with_examples()
+        board._remember(self.root, "board", board.render(self.root))
+        form = board._remember(self.root, "form", board.intake(self.root, "R3"))
+        self.assertEqual(board.hook_stop(self._reply(form)), {})
+        self.assertIn("no requirements board", board.hook_stop(self._reply("nothing here"))["reason"])
+        self.assertIn("form", board.hook_stop(self._reply(form.replace("expired", "old")))["reason"])
+
+    def test_the_strength_test_damages_only_the_requirements_own_code_one_change_at_a_time(self):
+        from forgemyspec import proof
+        for name in ("src/calc.py", "src/notes.md", "src/test_calc.py", "tests/helper.py", "src/other.py"):
+            (self.root / name).parent.mkdir(exist_ok=True)
+            (self.root / name).write_text("x = 1\n")
+        known = ["src/calc.py", "src/notes.md", "src/test_calc.py", "tests/helper.py", "src/other.py", "src/gone.py"]
+        r = {"files": ["src/calc.py", "src/notes.md", "src/test_*.py", "tests/*", "src/gone.py"]}
+        self.assertEqual(proof.code_files(self.root, r, known), ["src/calc.py"])
+        self.assertEqual(proof.code_files(self.root, {"files": ["tests/*"]}, known), [])
+        self.assertEqual(proof.damages("a = 1\nb = a > 2\nc = 3\n"), [(2, ">", ">=", "a = 1\nb = a >= 2\nc = 3\n")])
+        self.assertEqual(proof.damages("a = -1\n"), [])                                  # a sign is not an operation
+        ran = []
+        code = {"files": ["src/calc.py"], "steps": [{"do": "a", "check": "cmd: true"}, {"do": "no check"}]}
+        self.assertIsNone(proof.strength(self.root, code, known, ran.append))            # code, but no test to run
+        tests_only = {"files": ["docs/*"], "steps": [{"do": "a", "check": "test: t"}]}
+        self.assertIsNone(proof.strength(self.root, tests_only, known, ran.append))      # test, but no code
+        self.assertEqual(ran, [])
+        self.assertEqual(list(proof.checks_mark(self.root, code)), ["cmd: true"])        # steps without a check are skipped
+
 
 if __name__ == "__main__":
     unittest.main()

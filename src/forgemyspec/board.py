@@ -78,6 +78,7 @@ APPROVAL_TEXT = {"holes": "tem um buraco para preencher", "approved": "aprovado 
 APPROVAL_STATE = {"State_Waiting": "waiting", "State_Stale": "stale", "State_Rejected": "rejected",
                   "State_Approved": "approved"}
 BOARD_MARK = re.compile(r"feitos \d+ de \d+|ForgeMySpec · \d+ requi\w+")  # the line the Stop hook looks for
+FORM_MARKS = ("CERTO?", "FALTA PREENCHER", "FALTA RESOLVER", "FALTA O MODELO")  # the lines that close a form
 RULE = "━" * NARROW
 CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 STOP_MISSING = ("The reply has no requirements board. Run `{command}` and paste its output whole, in a code block, "
@@ -1124,7 +1125,7 @@ def edited(root: Path, reply: str) -> Optional[str]:
         return None
     reply = _same(reply)
     has = lambda kind: bool(saved.get(kind)) and _same(saved[kind]) in reply  # noqa: E731
-    if any(mark in reply for mark in ("CERTO?", "FALTA PREENCHER", "FALTA RESOLVER", "FALTA O MODELO")):
+    if any(mark in reply for mark in FORM_MARKS):
         return None if has("form") else STOP_EDITED.format(what="form", command=COMMAND, arg=" intake R<n>")
     return None if has("board") or has("test") else STOP_EDITED.format(what="board", command=COMMAND, arg="")
 
@@ -1166,7 +1167,8 @@ def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
     if event.get("transcript_path"):
         (state_dir(root) / "session.json").write_text(json.dumps({"transcript_path": event["transcript_path"]}))
     if (root / BOARD_FILE).exists() and not event.get("stop_hook_active") \
-            and not BOARD_MARK.search(_last_reply(event)):
+            and not BOARD_MARK.search(_last_reply(event)) \
+            and not any(mark in _last_reply(event) for mark in FORM_MARKS):   # a form is the one box of its reply
         return {"decision": "block", "reason": STOP_MISSING.format(command=COMMAND)}
     if not event.get("stop_hook_active"):
         reason = STOP_COVERED if covered(event) else edited(root, _last_reply(event))

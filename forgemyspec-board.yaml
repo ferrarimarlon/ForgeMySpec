@@ -72,6 +72,9 @@
   - do: requisito sem código diz que não tem teste de força
     check: 'test: test_board.BoardTests.test_a_requirement_without_code_says_it_has_no_strength_test'
     case: 5
+  - do: o teste de força estraga só o código do requisito, uma mudança por vez
+    check: 'test: test_board.BoardTests.test_the_strength_test_damages_only_the_requirements_own_code_one_change_at_a_time'
+    case: [2, 5]
   flow:
   - {in: ["os casos que você aprovou", "os checks que o Claude escreveu", "o código do requisito"]}
   - step: CADA CASO TEM CHECK?
@@ -293,16 +296,21 @@
   steps:
   - do: formulário em texto, estreito, com a frase de aprovar
     check: 'test: test_board.BoardTests.test_examples_wait_for_the_users_approval'
+    case: 6
   - do: aprovação só vale da sua mensagem; muda o caso, cai a aprovação
     check: 'test: test_board.BoardTests.test_approval_comes_only_from_the_users_message_and_goes_stale_when_examples_change'
+    case: [2, 3]
   - do: caso marcado errado não conta como aprovação
     check: 'test: test_board.BoardTests.test_a_wrong_example_is_not_an_approval'
+    case: 4
   - do: frase escrita pelo Claude ou saída de ferramenta não conta
     check: 'test: test_board.BoardTests.test_approval_is_read_from_the_session_only_where_the_user_spoke'
+    case: 5
   - do: um "aprovado" simples vale para o formulário mostrado
     check: 'test: test_board.BoardTests.test_a_plain_aprovado_approves_the_form_last_shown_and_nothing_else'
   - do: código antes da aprovação é bloqueado pelo hook (Write e Edit)
     check: 'test: test_board.BoardTests.test_code_before_the_users_approval_is_blocked_by_the_hook'
+    case: 1
   - {do: edição de arquivo feita por comando de shell também é bloqueada}
   examples:
   - {given: "Você pede algo que muda comportamento", then: "o Claude abre o formulário no chat antes de escrever código"}
@@ -324,10 +332,15 @@
   steps:
   - do: skill de especificação e agente dedicado vão junto no plugin
     check: 'test: test_board.BoardTests.test_the_spec_skill_and_its_agent_ship_with_the_plugin'
+    case: 2
   - do: o harness acusa se o agente mexeu em qualquer coisa além do board
     check: 'test: test_board.BoardTests.test_the_spec_agent_may_change_the_board_and_nothing_else'
+    case: 3
   - {do: "conversa não vira requisito; pedido vira (depende do julgamento do Claude)", ok: true}
   - {do: "rodou de verdade no pedido das sets: 4 requisitos, só o board mudou", ok: true}
+  - do: requisito travado pelo simulador mostra o que falta e não pode ser aprovado
+    check: 'test: test_board.BoardTests.test_simulator_opens_the_hole_of_a_step_that_lacks_an_input'
+    case: 6
   title: Especificação como skill acionável, com agente dedicado
   quote: E aí você vai colocar isso como uma skill acionável. Coisas que a gente vai conversar fica separado. Coisas que ativarão a especificação vai bater nisso e um agente vai ficar focado nisso.
   flow:
@@ -363,6 +376,7 @@
   steps:
   - do: árvore módulo > arquivo com % mudado, quem firma cada arquivo e o resumo
     check: 'test: test_board.BoardTests.test_blast_shows_modules_files_share_changed_and_who_signs_each'
+    case: [1, 2, 3, 4, 5, 6, 7, 8]
   - {do: mede desde o início do requisito em andamento; aparece no board só quando os arquivos mudaram, ok: true}
   title: Blast - linhagem do que está mudando, por módulo, com ou sem especificação
   quote: Uma coisa que vai ser fenomenal, o Blast. Quando a gente tiver num projeto muito grande, a gente tem que ter uma linhagem do que ele tá tocando, num resumo, nesse prompt aqui, em hierarquia. E aí eu consigo ver a porcentagem do que está mudando em cada um dos módulos e se está firmado com uma especificação ou não.
@@ -408,11 +422,11 @@
   - {do: "flow 2 - join with the third parameter", check: "test: test_set_transform.SetTransformTests.test_flow_2_third_set_is_the_union_intersected_with_c"}
   - {do: "flow 3 - select above 10", check: "test: test_set_transform.SetTransformTests.test_flow_3_fourth_set_keeps_values_above_10"}
   - {do: "flow 4 - txt, one value per line", check: "test: test_set_transform.SetTransformTests.test_flow_4_txt_has_one_value_per_line_ascending"}
-  - {do: "example 1", check: "test: test_set_transform.SetTransformTests.test_example_1_a_value_in_a_and_b_appears_once_in_the_union"}
-  - {do: "example 2", check: "test: test_set_transform.SetTransformTests.test_example_2_union_values_missing_from_c_stay_out_of_the_third_set"}
-  - {do: "example 3", check: "test: test_set_transform.SetTransformTests.test_example_3_a_value_only_in_c_stays_out_of_the_third_set"}
-  - {do: "example 4", check: "test: test_set_transform.SetTransformTests.test_example_4_the_value_10_stays_out_of_the_fourth_set"}
-  - {do: "example 5", check: "test: test_set_transform.SetTransformTests.test_example_5_nothing_above_10_gives_an_empty_file"}
+  - {do: "example 1", check: "test: test_set_transform.SetTransformTests.test_example_1_a_value_in_a_and_b_appears_once_in_the_union", case: 1}
+  - {do: "example 2", check: "test: test_set_transform.SetTransformTests.test_example_2_union_values_missing_from_c_stay_out_of_the_third_set", case: 2}
+  - {do: "example 3", check: "test: test_set_transform.SetTransformTests.test_example_3_a_value_only_in_c_stays_out_of_the_third_set", case: 3}
+  - {do: "example 4", check: "test: test_set_transform.SetTransformTests.test_example_4_the_value_10_stays_out_of_the_fourth_set", case: 4}
+  - {do: "example 5", check: "test: test_set_transform.SetTransformTests.test_example_5_nothing_above_10_gives_an_empty_file", case: 5}
   - {do: "spec.yaml matches the approved flow and lints clean", check: "cmd: PYTHONPATH=src python3 -c \"from forgemyspec.linting import lint_spec; from forgemyspec.generator import load_spec; import sys; sys.exit(lint_spec(load_spec('examples/set_transform/forgemyspec-bundle/spec.yaml')).has_errors)\" && grep -q 'union' examples/set_transform/forgemyspec-bundle/spec.yaml"}
   evidence: "examples/set_transform/transform.py; approved by the user's tap (aprovo R16 4f375a)"
   questions:
@@ -452,14 +466,20 @@
     check: 'test: test_board.BoardTests.test_the_plugin_manifest_carries_both_hooks'
   - do: hooks call the plugin's own board code, not PYTHONPATH=src
     check: 'test: test_board.BoardTests.test_the_plugin_runs_the_board_in_a_project_that_has_no_forgemyspec_source'
+    case: 3
   - do: first request creates forgemyspec-board.yaml in the host project
     check: 'test: test_board.BoardTests.test_the_first_request_creates_the_board_in_the_project'
+    case: 2
   - do: board stays silent in a project that has no board file
     check: 'test: test_board.BoardTests.test_a_project_without_a_board_is_left_alone'
+    case: 1
   - do: manifests pass `claude plugin validate`
     check: 'cmd: claude plugin validate . && claude plugin validate plugins/forgemyspec'
   - {do: installed from the local folder into a clean project and ran there, ok: true}
   - {do: installed from GitHub into a clean project on 2026-12-04 and the board ran there, ok: true}
+  - do: este repositório continua igual, a suíte toda passa
+    check: 'test: tests'
+    case: 4
   flow:
   - {in: ["outro projeto, sem ForgeMySpec"]}
   - {step: INSTALAR, shows: "1 comando: plugin install"}
@@ -479,8 +499,10 @@
   steps:
   - do: board, form or test box that is not the harness output whole sends the reply back
     check: 'test: test_board.BoardTests.test_a_board_or_form_retyped_by_hand_sends_the_reply_back'
+    case: [1, 2, 3]
   - do: a dialog opened over a form sends the reply back
     check: 'test: test_board.BoardTests.test_a_dialog_opened_over_a_form_sends_the_reply_back'
+    case: 4
   - do: a plain "aprovado" approves the form last shown, bound to its content
     check: 'test: test_board.BoardTests.test_a_plain_aprovado_approves_the_form_last_shown_and_nothing_else'
   flow:
@@ -501,14 +523,18 @@
   steps:
   - do: form redrawn - name and id, numbered steps, cases, approval phrase on one line at the end
     check: 'test: test_board.BoardTests.test_examples_wait_for_the_users_approval'
+    case: [2, 3]
   - do: flow drawn with numbered steps, hole still blocks approval
     check: 'test: test_board.BoardTests.test_flow_is_drawn_and_a_hole_blocks_approval'
   - do: board redrawn - AGORA first, count on the last line, no line over 44
     check: 'test: test_board.BoardTests.test_compact_board_is_short_and_keeps_the_hook_marker'
+    case: [4, 6]
   - do: approval phrase only on the requirement in AGORA
     check: 'test: test_board.BoardTests.test_examples_wait_for_the_users_approval'
+    case: 5
   - do: detail screen (abre R<n>) and full board in Portuguese
     check: 'test: test_board.BoardTests.test_the_detail_screen_is_in_portuguese_and_narrow'
+    case: [1, 6]
   flow:
   - step: NOVO FORMULÁRIO
     shows:
@@ -560,8 +586,10 @@
   steps:
   - do: caixa do teste com barra, cada check e PASSOU ou FALHOU
     check: 'test: test_board.BoardTests.test_the_test_box_shows_the_bar_each_check_and_the_verdict_in_one_box'
+    case: [2, 4, 5]
   - do: requisito sem check diz SEM TESTE
     check: 'test: test_board.BoardTests.test_the_test_box_says_passed_or_no_test'
+    case: [1, 3]
   - {do: uma caixa só por resposta e botão de toque - na skill e no CLAUDE.md, ok: true}
   flow:
   - {in: ["caixinha de um requisito (R18)"]}
@@ -597,16 +625,22 @@
   steps:
   - do: passo sem entrada suficiente abre o buraco sozinho e trava a aprovação
     check: 'test: test_board.BoardTests.test_simulator_opens_the_hole_of_a_step_that_lacks_an_input'
+    case: [1, 8]
   - do: duas regras de negócio que batem no mesmo caso viram CONFLITO com os limitantes
     check: 'test: test_board.BoardTests.test_simulator_shows_two_business_rules_that_collide_in_one_case'
+    case: 2
   - do: termo que ninguém definiu trava, e passa quando é definido
     check: 'test: test_board.BoardTests.test_simulator_stops_on_a_word_nobody_defined_and_passes_once_defined'
+    case: 3
   - do: conta as saídas possíveis e mostra a pergunta que mais decide
     check: 'test: test_board.BoardTests.test_simulator_counts_what_is_still_open_and_asks_what_decides_most'
+    case: [5, 6]
   - do: regras sem número (papel, status, permissão) resolvem igual e mostram os casos
     check: 'test: test_board.BoardTests.test_simulator_solves_rules_without_any_number_and_shows_the_cases'
+    case: 4
   - do: roda antes do formulário; sem modelo o formulário não tem como ser aprovado
     check: 'test: test_board.BoardTests.test_a_form_without_a_model_cannot_be_approved_by_a_plain_yes'
+    case: 7
   - {do: "saída numérica concreta do exemplo das sets (txt 12, 20): o simulador não faz conta"}
   title: A constraint solver in the harness runs on every requirement before the form - finds missing inputs, conflicts and what is still free
   quote: Só se antes de qualquer coisa você construísse um mecanismo de simulador de restrições em harness. Você teria pego o exemplo de union e depois join, faltando uma terceira lista. À medida que a gente vai pedindo, os pedidos entram em conflito, e aí dá pra ver quais são os limitantes. Um harness estilo o que resolve o sudoku, para problemas bem intrincados.
