@@ -473,9 +473,9 @@ def detail(root: Path, rid: str) -> str:
         if isinstance(step, dict):
             check = f"  [{step['check']}]" if step.get("check") else ""
             out.append(f"  {MARK[step_state(step, results, fp)]} {step.get('do', '')}{check}")
-    for key, label in FIELDS.items():
+    for key, field in FIELDS.items():
         if r.get(key):
-            out.append(f"  {label}: {r[key]}")
+            out.append(f"  {field}: {r[key]}")
     if r.get("critical") is True:
         out.append("  critical: yes")
     if examples(r):
