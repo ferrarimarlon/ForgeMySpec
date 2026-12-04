@@ -142,6 +142,8 @@
     check: 'cmd: grep -q "board intake" CLAUDE.md && grep -q "board intake" plugins/forgemyspec/skills/forgemyspec-board/SKILL.md'
   - do: the form is plain text in a code block, readable over Remote Control; approval typed without brackets counts
     check: 'test: test_board.BoardTests.test_approval_typed_on_a_phone_without_brackets_counts'
+  - do: board and form are vertical, no line over 44 characters, words instead of marks (fits a tablet or phone)
+    check: 'test: test_board.BoardTests.test_compact_board_is_short_and_keeps_the_hook_marker'
   - do: user tried the real form in the chat and the approval was recorded
   questions:
   - {ask: "Antes da sua aprovação, o que acontece se o Claude tentar escrever código?", options: ["Um hook bloqueia", "Só aparece aviso no board"]}

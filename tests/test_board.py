@@ -90,9 +90,9 @@ class BoardTests(unittest.TestCase):
         board.verify(self.root)
         compact, full = board.render(self.root), board.render(self.root, full=True)
         self.assertIn("ForgeMySpec · 2 requirements", compact)
-        self.assertLessEqual(len(compact.splitlines()), 6)
         self.assertLess(len(compact), len(full) / 2)
-        self.assertIn("checked 20% (1/5)", compact)
+        self.assertIn("checks 1/5 passed", compact)
+        self.assertLessEqual(max(len(line) for line in compact.splitlines()), board.NARROW)
         self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": compact}), {})
 
     def test_compact_board_repeats_the_focus_requirement_with_the_users_words(self):
@@ -126,10 +126,12 @@ class BoardTests(unittest.TestCase):
         self.assertIsNone(board.approval(self.root, board.load(self.root)[0]))
         self.assertEqual(board.approval(self.root, r), "waiting")
         form = board.intake(self.root, "R3")
-        self.assertIn("1. cart 100 with a 20% coupon -> closes at 80", form)
+        self.assertIn("1. cart 100 with a 20% coupon", form)
+        self.assertIn("   -> closes at 80", form)
+        self.assertLessEqual(max(len(line) for line in form.splitlines()), board.NARROW)
         self.assertIn("aprovo R3 " + board.intake_hash(r), form)
         self.assertIn("R3! ", board.render(self.root))
-        self.assertIn("A?", board.render(self.root))
+        self.assertIn("waiting for your approval", board.render(self.root))
 
     def test_approval_comes_only_from_the_users_message_and_goes_stale_when_examples_change(self):
         r = self._with_examples()
@@ -137,7 +139,7 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.approval(self.root, r), "waiting")
         board.hook_prompt({"cwd": str(self.root), "prompt": "Caso 1: Certo · Aprovacao: Aprovo " + board.intake_tag(r)})
         self.assertEqual(board.approval(self.root, r), "approved")
-        self.assertIn("A✔", board.render(self.root))
+        self.assertNotIn("waiting for your approval", board.render(self.root))
         changed = self._with_examples(then="closes at 70")
         self.assertEqual(board.approval(self.root, changed), "stale")
 

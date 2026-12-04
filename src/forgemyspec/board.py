@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import textwrap
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,6 +38,7 @@ STATE_DIR = Path(".forgemyspec") / "state"
 CHECKS_FILE = "board-checks.json"
 STATUSES = ("done", "doing", "open", "blocked")
 WIDTH = 20
+NARROW = 44  # widest line of the compact board and of the form: fits a phone or a tablet split view
 COMMAND = "PYTHONPATH=src python3 -m forgemyspec.board"
 # Harness work: the ForgeMySpec CLI, its linter and the test runners it relies on.
 TESTS = re.compile(r"\bforgemyspec\b|\bunittest\b|\bpytest\b")
@@ -63,7 +65,7 @@ APPROVE = re.compile(r"(?i)\b(?:aprovo|approve)\s+(R\d+)\s+\[?([0-9a-f]{6})\]?")
 REJECT = re.compile(r"(?i)\b(?:errado|errada|wrong)\b")
 APPROVAL_MARK = {"approved": " A✔", "waiting": " A?", "stale": " A↻", "rejected": " A✗"}
 APPROVAL_TEXT = {"approved": "approved by you", "waiting": "waiting for your approval",
-                 "stale": "changed after your approval, approve again", "rejected": "you marked an example wrong"}
+                 "stale": "changed, approve again", "rejected": "you marked an example wrong"}
 STOP_MISSING = ("The reply has no requirements board. Run `{command}` and paste its output whole, in a code block, "
                 "at the end of the reply.")
 
@@ -331,43 +333,49 @@ def refresh(root: Path, budget: float = REFRESH_SECONDS) -> int:
     return ran
 
 
+def _wrap(text: str, first: str = "", rest: str = "", max_lines: int = 0) -> List[str]:
+    lines = textwrap.wrap(str(text), NARROW, initial_indent=first, subsequent_indent=rest) or [first.rstrip()]
+    if max_lines and len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = lines[-1][:NARROW - 1].rstrip() + "…"
+    return lines
+
+
 def _compact(counts: Dict[str, int], total: int, every: List[str], rest: Dict[str, int], refreshed: int,
              act: Dict[str, Any], focus: Optional[Dict[str, Any]], waiting: List[Dict[str, Any]],
              active: List[Dict[str, Any]], states_by_req: Dict[str, List[str]], progress_of: Any,
              unverified: List[str], changed: List[str], approvals: Dict[str, Optional[str]]) -> str:
-    """The default board: four lines, a fraction of the tokens of the full one. The first line keeps the
-    'ForgeMySpec · N requirements' marker the Stop hook looks for."""
-    steps = len(every)
-    pct = lambda n: round(100 * n / steps) if steps else 0  # noqa: E731
-    head = f"{TITLE.format(n=total)} · done {counts['done']}/{total}"
-    head += "".join(f" · {s} {counts[s]}" for s in ("doing", "open", "blocked") if counts[s])
-    second = f"checked {pct(every.count('verified'))}% ({every.count('verified')}/{steps}) · claimed {every.count('claimed')}"
-    second += "".join(f" · {REST_ITEM[s].format(n=n).strip(' ·')}" for s, n in rest.items())
-    if refreshed:
-        second += f" · ran {refreshed} check(s)"
-    if act["context"]:
-        second += f" · context {_tokens(act['context'])}"
-    lines = [head, second]
+    """The default board: vertical, one fact per line, no line wider than NARROW, words instead of marks. The first
+    line keeps the 'ForgeMySpec · N requirements' marker the Stop hook looks for."""
+    lines = [TITLE.format(n=total),
+             " · ".join([f"done {counts['done']}"] + [f"{s} {counts[s]}" for s in ("doing", "open", "blocked")
+                                                      if counts[s]]),
+             " · ".join([f"checks {every.count('verified')}/{len(every)} passed"]
+                        + [f"{n} {s}" for s, n in rest.items() if s in ("failed", "stale")])]
     if focus:
-        lines.append(f"NOW {focus['id']} {_short(str(focus.get('title', '')), 60)}")
+        state = approvals.get(focus["id"])
+        lines += ["", f"NOW {focus['id']}" + (f" · {APPROVAL_TEXT[state]}" if state else "")]
+        lines += _wrap(focus.get("title", ""), max_lines=2)
         if focus.get("quote"):
-            lines.append(f"  you said: {_short(str(focus['quote']), 140)}")
+            lines += _wrap(focus["quote"], "you said: ", "  ", max_lines=3)
         if focus.get("next"):
-            lines.append(f"  next: {_short(str(focus['next']), 100)}")
-        if approvals.get(focus["id"]):
-            state = approvals[focus["id"]]
-            lines.append(f"  examples: {len(examples(focus))} · {APPROVAL_TEXT[state]}"
-                         + ("" if state == "approved" else f" · reply: aprovo {focus['id']} {intake_hash(focus)}"))
+            lines += _wrap(focus["next"], "next: ", "  ", max_lines=2)
+        if state and state != "approved":
+            lines.append(f"reply: aprovo {focus['id']} {intake_hash(focus)}")
     for r in waiting:
-        lines.append(f"WAITING {r['id']} {_short(str(r['waiting']), 44)}")
+        lines += _wrap(r["waiting"], f"WAITING {r['id']} ", "  ", max_lines=2)
     if active:
-        lines.append(" | ".join(f"{ICON[r.get('status', 'open')]}{r['id']}{'!' if r.get('critical') is True else ''} "
-                                f"{progress_of(r)}% {_marks(states_by_req[r['id']])}"
-                                f"{APPROVAL_MARK.get(approvals.get(r['id']) or '', '')}" for r in active))
+        lines.append("")
+        for r in active:
+            state, failed = approvals.get(r["id"]), states_by_req[r["id"]].count("failed")
+            note = (APPROVAL_TEXT[state] if state and state != "approved"
+                    else f"{failed} check(s) failed" if failed else str(r.get("title", "")))
+            head = f"{ICON[r.get('status', 'open')]} {r['id']}{'!' if r.get('critical') is True else ''} {progress_of(r)}% "
+            lines.append(head + _short(note, NARROW - len(head) - 1))
     if unverified:
-        lines.append("done without a check: " + ", ".join(str(i) for i in unverified))
+        lines += [""] + _wrap(", ".join(str(i) for i in unverified), "done without a check: ", "  ")
     if changed:
-        lines.append("changed: " + ", ".join(changed))
+        lines += _wrap(", ".join(changed), "changed: ", "  ")
     return "\n".join(lines)
 
 
@@ -507,30 +515,35 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
 
 def intake(root: Path, rid: str) -> str:
     """The approval form for one requirement, as plain text: it must be readable in any client (terminal, Remote
-    Control, phone), so it is pasted whole in a code block. A drawn form is only an extra on top of it."""
+    Control, phone), so it is vertical, no line wider than NARROW, and pasted whole in a code block. A drawn form
+    is only an extra on top of it."""
     r = next((x for x in load(root) if str(x["id"]).lower() == rid.lower()), None)
     if r is None:
         return f"No requirement {rid} on the board."
-    out = [f"{r['id']} {r.get('title', '')}"]
+    out = _wrap(f"{r['id']} {r.get('title', '')}")
     if not examples(r):
-        return "\n".join(out + ["examples: none yet. Write them in forgemyspec-board.yaml before showing the form."])
-    out.append("examples:")
+        return "\n".join(out + _wrap("no examples yet: write them in forgemyspec-board.yaml before showing the form"))
+    state = approval(root, r)
+    out += [f"status: {APPROVAL_TEXT[state]}", "", "EXAMPLES"]
     for n, e in enumerate(examples(r), 1):
-        out.append(f"  {n}. {e.get('given', '')} -> {e.get('then', '')}")
+        out += _wrap(e.get("given", ""), f"{n}. ", "   ") + _wrap(e.get("then", ""), "   -> ", "      ") + [""]
     questions = [q for q in r.get("questions") or [] if isinstance(q, dict) and q.get("ask")]
     if questions:
-        out.append("questions:")
+        out.append("QUESTIONS")
         for letter, q in zip("abcdefghij", questions):
-            options = "  ".join(f"({n}) {o}" for n, o in enumerate(q.get("options") or [], 1))
-            out.append(f"  {letter}) {q['ask']}" + (f"  = {q['answer']}" if q.get("answer") else f"  {options}"))
+            out += _wrap(q["ask"], f"{letter}) ", "   ")
+            if q.get("answer"):
+                out += _wrap(q["answer"], "   = ", "     ")
+            else:
+                for n, option in enumerate(q.get("options") or [], 1):
+                    out += _wrap(option, f"   {n}. ", "      ")
+            out.append("")
     if r.get("critical") is None:
-        out.append("critical?  (1) yes, it cannot be wrong  (2) no, common")
-    state = approval(root, r)
-    out.append(f"status: {APPROVAL_TEXT[state]}")
+        out += ["CRITICAL?", "   1. yes, it cannot be wrong", "   2. no, common", ""]
     if state != "approved":
-        out.append(f"to approve, reply:  aprovo {r['id']} {intake_hash(r)}")
-        out.append("to fix, reply with the example number and how it should be")
-    return "\n".join(out)
+        out += ["TO APPROVE, REPLY", f"   aprovo {r['id']} {intake_hash(r)}", "",
+                "TO FIX, REPLY", "   the example number and", "   how it should be"]
+    return "\n".join(out).rstrip()
 
 
 def hook_prompt(event: Dict[str, Any]) -> Dict[str, Any]:
