@@ -459,7 +459,7 @@ class BoardTests(unittest.TestCase):
         sim = board.simulation(self.root, self._model(body))
         self.assertEqual(sim["verdict"], "aberto")
         self.assertIn("ABERTO · 4 saídas possíveis", sim["lines"])
-        self.assertIn(" a saída é ordenada?  (4 → 3)", sim["lines"])
+        self.assertIn(" separador?  (4 → 2)", sim["lines"])  # splits 2/1/1, ordenada only 3/1
         self.assertEqual(board.approval(self.root, self._model(body)), "waiting")
         closed = board.simulation(self.root, self._model(body + "    fixed: {ordenada: não}\n"))
         self.assertEqual(closed["verdict"], "fechou")
