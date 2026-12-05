@@ -19,6 +19,8 @@ import tokenize
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .recheck import segment
+
 MAX_DAMAGE = 20
 SWAP = {">": ">=", ">=": ">", "<": "<=", "<=": "<", "==": "!=", "!=": "==", "+": "-", "-": "+",
         "and": "or", "or": "and", "True": "False", "False": "True", "|": "&", "&": "|"}
@@ -107,16 +109,7 @@ def check_source(root: Path, check: str) -> str:
         path = root / base / (parts[0] + ".py")
         if not path.is_file():
             continue
-        text = path.read_text(encoding="utf-8")
-        try:
-            node: Any = ast.parse(text)
-        except SyntaxError:
-            return text
-        for name in parts[1:]:
-            node = next((n for n in getattr(node, "body", []) if getattr(n, "name", None) == name), None)
-            if node is None:
-                return ""
-        return ast.get_source_segment(text, node) or "" if parts[1:] else text
+        return segment(path.read_text(encoding="utf-8"), parts[1:])
     return ""
 
 

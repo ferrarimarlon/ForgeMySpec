@@ -71,7 +71,9 @@ approval question, the board. No recap, no list of what changed, no narration. O
    records it; you cannot record it yourself). After the reply: write the answers into `questions[].answer`, fix
    any example marked wrong, add examples the answers call for, and show the form again if `intake` no longer
    says "approved by you". Start the work only when it does. Skip the form for questions, lookups and requests
-   with no behaviour to get wrong.
+   with no behaviour to get wrong. When only a check changed after the approval (cases and flow as approved),
+   do not show the forms again: run `PYTHONPATH=src python3 -m forgemyspec.board testes` and paste that one box,
+   which lists the changed lines of every affected requirement; one answer from the user approves them all.
 
 2. The steps are the requirement's **contract**. Mark the requirement being worked on, so every action counts
    toward it (harness runs against model writes, and output tokens):

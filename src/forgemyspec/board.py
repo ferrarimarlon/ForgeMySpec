@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 
-from . import critical, proved, specs
+from . import critical, proved, recheck, specs
 from .specs import SPECS_DIR, has_board, migrate, spec_path  # noqa: F401
 
 STATE_DIR = Path(".forgemyspec") / "state"
@@ -68,11 +68,11 @@ MEMORY = "memória   contexto {context} tokens"
 ACTIVE = "{icon} {id} {bar} {p:>3}%  {marks:<10} {effort}  {tokens:>4}  {title}"
 EFFORT = "T{h:>3}% W{m:>3}%"
 EFFORT_NONE = "T   –  W   – "
-APPROVE = re.compile(r"(?i)\b(?:aprovo|approve)\s+(R\d+)\s+\[?([0-9a-f]{6})\]?")
+APPROVE = re.compile(r"(?i)\b(?:aprovo|approve)\s+(R\d+|testes)\s+\[?([0-9a-f]{6})\]?")
 REJECT = re.compile(r"(?i)\b(?:errado|errada|wrong)\b")
 APPROVAL_MARK = {"approved": " A✔", "waiting": " A?", "stale": " A↻", "rejected": " A✗"}
 PLAIN_YES = re.compile(r"(?i)^\W*(?:aprovad[oa]|aprov[ao]|approved?)\W*$")  # a bare yes: approves the form last shown
-FORM_LINE = re.compile(r"CERTO\?\s+aprovo\s+(R\d+)\s+([0-9a-f]{6})")
+FORM_LINE = re.compile(r"CERTO\?\s+aprovo\s+(R\d+|testes)\s+([0-9a-f]{6})")
 HOLE = "???"
 APPROVAL_TEXT = {"holes": "tem um buraco para preencher", "approved": "aprovado por você",
                  "waiting": "falta você aprovar", "stale": "mudou, aprove de novo",
@@ -740,12 +740,18 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
     """approved | waiting | stale | rejected, or None when the requirement has no examples.
 
     Only a message the user sent counts: the UserPromptSubmit hook records it, the model cannot send one."""
+    state, approved_at = _decided(root, r)
+    return _locked(root, r, approved_at) if state == "approved" else state
+
+
+def _decided(root: Path, r: Dict[str, Any]) -> Tuple[Optional[str], str]:
+    """What the user's answers say about the form as it is now, and when the last one came. The lock is not in it."""
     if not examples(r) and not flow(r):
-        return None
+        return None, ""
     if holes(r):
-        return "holes"
+        return "holes", ""
     if "model" in r and simulation(root, r)["verdict"] in ("travado", "conflito"):
-        return "sim"
+        return "sim", ""
     rule = proved.rule("approval")   # dafny/approval.dfy: the decision itself is the code Dafny proved
     said, approved_at = [], ""
     for entry in _ledger(root):
@@ -756,13 +762,19 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
             if rid.upper() == str(r["id"]).upper():
                 said.append(rule.Message_Message(digest.lower(), bool(REJECT.search(text))))
                 approved_at = str(entry.get("ts", ""))
-    state = APPROVAL_STATE[type(rule.default__.Decide(intake_hash(r), said)).__name__]
-    return _locked(root, r, approved_at) if state == "approved" else state
+    return APPROVAL_STATE[type(rule.default__.Decide(intake_hash(r), said)).__name__], approved_at
+
+
+def _lock_now(root: Path, r: Dict[str, Any], marks: Dict[str, str]) -> Dict[str, Any]:
+    """A lock: the mark of each check and its text, so a later change can be shown line by line."""
+    from . import proof
+    return {"checks": marks, "sources": {c: proof.check_source(root, c) for c in marks}, "ts": _now()}
 
 
 def _locked(root: Path, r: Dict[str, Any], approved_at: str) -> str:
     """Keeps the source of each check of an approved requirement. A check changed or removed after the approval
-    sends the requirement back to the user; new checks are simply added to the lock."""
+    sends the requirement back to the user, unless the user approved the box that shows that change; new checks
+    are simply added to the lock."""
     from . import proof
     path = state_dir(root) / "locks.json"
     locks = _read_json(path) or {}
@@ -770,12 +782,56 @@ def _locked(root: Path, r: Dict[str, Any], approved_at: str) -> str:
     if not now and not lock:
         return "approved"
     if lock and proof.tampered(lock["checks"], now) and approved_at <= lock["ts"]:
-        return "tampered"
+        return "approved" if _settle(root) else "tampered"
     merged = now if lock is None or proof.tampered(lock["checks"], now) else {**lock["checks"], **now}
     if lock is None or merged != lock["checks"]:
-        locks[r["id"]] = {"checks": merged, "ts": _now()}
+        locks[r["id"]] = _lock_now(root, r, merged)
         path.write_text(json.dumps(locks, indent=1), encoding="utf-8")
     return "approved"
+
+
+def changed_checks(root: Path) -> List[Tuple[Dict[str, Any], List[recheck.Entry]]]:
+    """Requirements whose cases and flow are as approved and whose checks changed after it, with what changed."""
+    from . import proof
+    locks = _read_json(state_dir(root) / "locks.json") or {}
+    out = []
+    for r in load(root):
+        lock = locks.get(r["id"])
+        if not lock:
+            continue
+        state, approved_at = _decided(root, r)
+        now = proof.checks_mark(root, r)
+        if state != "approved" or not proof.tampered(lock["checks"], now) or approved_at > lock["ts"]:
+            continue
+        old = lambda c, lock=lock: recheck.approved_source(root, c, lock["checks"][c], lock.get("sources") or {})  # noqa: E731
+        out.append((r, recheck.changes(lock["checks"], now, old, lambda c: proof.check_source(root, c))))
+    return out
+
+
+def _check_items(found: List[Tuple[Dict[str, Any], List[recheck.Entry]]]) -> List[Tuple[str, str, List[recheck.Entry]]]:
+    return [(str(r["id"]), str(r.get("name") or r.get("title", "")), entries) for r, entries in found]
+
+
+def check_box(root: Path) -> str:
+    """The one short box for every requirement whose checks changed after the approval; empty when none did."""
+    return recheck.box(_check_items(changed_checks(root)), _wrap, RULE)
+
+
+def _settle(root: Path) -> bool:
+    """True when the user approved the box as it is now: every requirement in it is locked again, at once."""
+    from . import proof
+    found = changed_checks(root)
+    wanted = recheck.digest(_check_items(found))
+    said = [str(e.get("text", "")) for e in _ledger(root) if e.get("event") == "user-approval"]
+    if not found or not any(rid.lower() == "testes" and digest.lower() == wanted and not REJECT.search(text)
+                            for text in said for rid, digest in APPROVE.findall(text)):
+        return False
+    path = state_dir(root) / "locks.json"
+    locks = _read_json(path) or {}
+    for r, _ in found:
+        locks[r["id"]] = _lock_now(root, r, proof.checks_mark(root, r))
+    path.write_text(json.dumps(locks, indent=1), encoding="utf-8")
+    return True
 
 
 def harvest(root: Path) -> int:
@@ -846,6 +902,8 @@ def intake(root: Path, rid: str) -> str:
         return "\n".join(out + _wrap("ainda sem fluxo nem casos: escreva-os no spec.yaml dele antes de "
                                      "mostrar o formulário"))
     state = approval(root, r)
+    if state == "tampered":
+        return check_box(root)   # only the check changed: the short box takes the place of the form
     out += [APPROVAL_TEXT[state], RULE]
     if "model" in r:
         out += simulation(root, r)["lines"] + [""]
@@ -1151,6 +1209,11 @@ def main(argv: List[str]) -> int:
         return 0
     if argv[:1] == ["intake"] and len(argv) == 2:
         print(_remember(root, "form", intake(root, argv[1])))
+        return 0
+    if argv[:1] in (["checks"], ["testes"]):
+        harvest(root)
+        found = check_box(root)
+        print(_remember(root, "form", found) if found else "TESTES ALTERADOS · nenhum")
         return 0
     if argv[:1] == ["full"]:
         print(render(root, full=True))
