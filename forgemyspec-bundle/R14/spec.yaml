@@ -11,7 +11,9 @@ success_criteria:
 - do: o harness acusa se o agente mexeu em qualquer coisa além do board
   check: 'test: test_board.BoardTests.test_the_spec_agent_may_change_the_board_and_nothing_else'
   case: 3
-- {do: "conversa não vira requisito; pedido vira (depende do julgamento do Claude)", ok: true}
+- do: numa conversa o harness não cria requisito nem exige formulário (separar conversa de pedido é julgamento do Claude)
+  check: 'test: test_board.BoardTests.test_a_conversation_gets_no_new_requirement_and_no_form_is_asked_for'
+  case: 1
 - {do: "rodou de verdade no pedido das sets: 4 requisitos, só o board mudou", ok: true}
 - do: requisito travado pelo simulador mostra o que falta e não pode ser aprovado
   check: 'test: test_board.BoardTests.test_simulator_opens_the_hole_of_a_step_that_lacks_an_input'

@@ -221,6 +221,15 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(board.hook_stop(dict(event, stop_hook_active=True)), {})
         with_board = dict(event, last_assistant_message="...\nfeitos 1 de 2")
         self.assertEqual(board.hook_stop(with_board), {})
+
+    def test_a_conversation_gets_no_new_requirement_and_no_form_is_asked_for(self):
+        before = [r["id"] for r in board.load(self.root)]
+        for said in ("como funciona o board?", "o que você acha disso?", "mostra o R1"):
+            board.hook_prompt({"cwd": str(self.root), "prompt": said})
+            reply = "Funciona assim.\n" + self.BOARD_LINE          # the answer and the board, no form
+            self.assertEqual(board.hook_stop(self._event(said, reply)), {})
+        self.assertEqual([r["id"] for r in board.load(self.root)], before)
+        self.assertEqual([e for e in board._ledger(self.root) if e.get("event") == "user-approval"], [])
     BOARD_LINE = "```\nfeitos 1 de 2\n```"
 
     def _event(self, said, reply):
