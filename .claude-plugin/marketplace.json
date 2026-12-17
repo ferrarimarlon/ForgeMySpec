@@ -7,7 +7,7 @@
     {
       "name": "forgemyspec",
       "source": "./plugins/forgemyspec",
-      "description": "Spec-first development with a requirements board at the end of every reply"
+      "description": "Checks Claude's work: requirements approved by hash, checks run by the harness, strength tests"
     }
   ],
   "metadata": {

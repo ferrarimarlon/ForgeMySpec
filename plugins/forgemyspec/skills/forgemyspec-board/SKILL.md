@@ -1,114 +1,46 @@
 ---
 name: forgemyspec-board
-description: Keeps the conversation as a requirements board. Every user request becomes a requirement with the user's words and checkable steps; each reply ends with the status-bar board printed by the harness, showing which steps have a check that ran and passed and which rest on the model's word alone. Use in every ForgeMySpec session, on every request.
+description: Requirements the harness checks. A request that changes behaviour becomes forgemyspec-bundle/R<n>/spec.yaml with the user's words, cases the user approves by hash, and steps whose checks the harness runs. Use in every ForgeMySpec session for requests that change behaviour; conversation and questions are answered directly.
 ---
-
-**One box per reply.** A reply carries a single code block: the form when something waits for approval, the test box when a test ran, otherwise the board. Never two. Approval and "run the test" are asked with a tap (AskUserQuestion: `Aprovo R<n> <hash>`, `Testar R<n>`), with the whole case in the question itself, because the dialog hides the text above it. On `Testar R<n>` run `<command> test R<n>` and paste its output whole as the box.
-
-**Simulator first.** Before showing a form, write the requirement's `model` (schema at the top of `src/forgemyspec/simulator.py`: inputs and steps with what each needs, the cases as `terms`, open decisions as `choices`, business rules as `rules`, words the request leans on as `uses`). The form runs the solver on it: a missing input, an undefined word or two rules colliding block approval; an open decision shows the one question that decides most - ask that one, not your own. Never guess a value to make it close. `<command> simula R<n>` prints it alone.
-
-**Blast.** Give each requirement `files:` (glob patterns of what it may touch). The board command prints the Blast above the board, in the same box, whenever the changed files differ from the last reply: module > file, share of lines changed since the requirement in focus started, and who signs each file (✔ approved requirement, ~ not approved, ✗ no requirement). `<command> blast` prints it on demand.
-
-**Command.** Inside the ForgeMySpec repository the board is `PYTHONPATH=src python3 -m forgemyspec.board`. Installed as a plugin in another project, the prompt hook tells you the command for that project each turn: use it in every place below. There, the first requirement creates the board: `<command> add "<short name>" "<the user's words>"`.
 
 # ForgeMySpec board
 
-The reply is the board, not a running chat. Output goes to building the spec: the flow, the hole or the one
-approval question, the board. No recap, no list of what changed, no narration. One line of text at most.
+Claude's own plan (Update Plan) shows steps; this board checks them. Keep using the plan as you normally would.
+The board is not pasted into replies: the Stop hook stays quiet while every check passes and nothing waits for the
+user, and speaks only when a check fails or the requirement in focus waits for approval.
 
-1. For each user request, write a requirement as its own spec bundle, `forgemyspec-bundle/R7/spec.yaml` (the folder
-   name is the id; there is no board file, and a requirement without a spec.yaml gets no code):
+`<command>` is `PYTHONPATH=src python3 -m forgemyspec.board` inside this repository; installed as a plugin, the prompt
+hook names it.
 
-   ```yaml
-     name: "Sets para txt"   # 2-4 words, the user's language: how the user will recognise it everywhere
-     status: doing        # done | doing | open | blocked
-     title: "Short name of the requirement"
-     request: "the user's own words"
-     success_criteria:
-       - {do: "a step with proof", check: "test: test_x.Class.test_y"}   # or check: "cmd: <shell command>"
-       - {do: "a step only the user can confirm", ok: true}            # shown as claimed (?)
-     evidence: "test or command output that shows it"
-     next: "what happens next"
-   ```
-
-   **Intake form, before any work.** A prompt is open and error-prone, so the user approves concrete examples in the
-   chat instead of editing files. For a request that changes behaviour, also write in the requirement:
+1. **Requirement.** For a request that changes behaviour, write `forgemyspec-bundle/R<n>/spec.yaml`:
 
    ```yaml
-     critical: true          # omit to ask the user in the form; critical = code that cannot be wrong
-     questions:              # what the prompt left open; never assume, ask
-       - {ask: "What happens with two coupons?", options: ["Only the larger", "Sum both", "Refuse the second"]}
-     flow:                   # FIRST: the request as the path the data takes, with small real values.
-       - {in: ["A = {1, 5, 12}", "B = {5, 20, 30}"]}          # every step the user said, in the user's order
-       - {step: "UNION (tudo de A e de B)", shows: "{1, 5, 12, 20, 30}"}
-       - {step: "JOIN = interseção", shows: ["{1, 5, 12, 20, 30} com ???", "resultado -> TERCEIRA SET"]}
-                             # what the request left undefined is written ???: it is drawn as a hole, and a
-                             # requirement with a hole cannot be approved. Show the hole, do not ask around it.
-     examples:               # behaviour in the user's language, one line each
-       - {given: "cart of R$ 100 with a 20% coupon", then: "closes at R$ 80"}
+   name: "Sets para txt"            # 2-4 words, the user's language
+   status: doing                    # done | doing | open | blocked
+   request: "the user's own words"
+   examples:                        # the cases the user approves, in the user's language
+     - {given: "cart of R$ 100 with a 20% coupon", then: "closes at R$ 80"}
+   success_criteria:
+     - {do: "a step with proof", check: "test: test_x.Class.test_y", case: 1}   # or cmd: <shell>, dafny: <file>
    ```
 
-   **How to ask.** The user is often busy (in a meeting, on a phone) and the request made sense to them. A
-   question must never make them answer wrong:
-   - Restate first: the request as numbered steps, in order, in the user's own words. What the prompt says
-     explicitly is locked: never ask about it, never let an answer remove or replace it.
-   - Ask only where two readings give different results. Otherwise take the literal reading and say so.
-   - One doubt per question. No jargon and no either/or between words the user used ("union or join?"). Each
-     option shows what happens with the same small data: what goes in, what comes out.
-   - The first option is the most literal reading of the user's words.
-   - Removing something the user asked for is its own plain question ("you asked for X; drop X?"), never a
-     clause inside an approval.
+   Run `<command> start R<n>`. What the request left undefined is written `???` in a case: a requirement with a
+   hole cannot be approved. Ask only where two readings give different results.
 
-   Then run `PYTHONPATH=src python3 -m forgemyspec.board intake R7` and paste its output whole, in a code block,
-   in the reply. That text is the form: it is the only thing sure to reach the user in every client (terminal,
-   Remote Control, phone). Then ask with `AskUserQuestion`, so the user can tap instead of type: one question per
-   open question, and a last one for the approval whose first option label is exactly `Aprovo R7 <hash>` (add
-   "crítico" / "comum" variants when `critical` is not set). The board reads the picked option from the session
-   record, which you cannot write. A drawn form (`show_widget`) is only an extra: over Remote Control it does not
-   appear. The user approves by replying
-   `aprovo R7 <hash>` as the form says, or asks for a fix by example number. The approval counts only when it
-   arrives in a message the user sent (a hook
-   records it; you cannot record it yourself). After the reply: write the answers into `questions[].answer`, fix
-   any example marked wrong, add examples the answers call for, and show the form again if `intake` no longer
-   says "approved by you". Start the work only when it does. Skip the form for questions, lookups and requests
-   with no behaviour to get wrong. When only a check changed after the approval (cases and flow as approved),
-   do not show the forms again: run `PYTHONPATH=src python3 -m forgemyspec.board testes` and paste that one box,
-   which lists the changed lines of every affected requirement; one answer from the user approves them all.
+2. **Approval.** Run `<command> intake R<n>` and paste its output whole, in a code block. The user approves by typing
+   `aprovo R<n> <hash>`; only the user's own message counts (a hook records it). Until then the PreToolUse hook
+   denies Write and Edit. Do not route around it through the shell.
 
-2. The steps are the requirement's **contract**. Mark the requirement being worked on, so every action counts
-   toward it (harness runs against model writes, and output tokens):
+3. **Checks.** Give every step a check. A step is done only when its check ran and passed on the current code.
+   `<command> verify [R<n>]` runs them; `<command> test R<n>` shows one requirement's results; `<command> force R<n>`
+   damages the code on purpose to measure whether the checks catch it. A check changed after approval sends the
+   requirement back: run `<command> testes` and paste that box for one approval of all changed checks.
 
-   ```bash
-   PYTHONPATH=src python3 -m forgemyspec.board start R7
-   ```
-
-   Give every step a check whenever one exists. A step is checked (✔) only when its check ran and passed on the
-   current code; it turns stale (↻) when the code changes. The board reruns stale and new checks itself each time it
-   prints; `verify` runs all of them:
-
-   ```bash
-   PYTHONPATH=src python3 -m forgemyspec.board verify      # or: verify R7
-   ```
-
-   Mark a step `ok: true` only when there is evidence. A requirement's percent is its done steps over all steps;
-   never estimate it.
-
-3. End every reply with the board, pasted whole in a code block, plus at most one line of text:
-
-   ```bash
-   PYTHONPATH=src python3 -m forgemyspec.board
-   ```
-
-   The default board is compact (4-5 lines). The Stop hook sends back, once, a reply that has no board.
-
-4. When the user asks for detail ("abre R7", "open R7"), answer with `python3 -m forgemyspec.board R7`; for the full board with bars ("board completo"), `python3 -m forgemyspec.board full`.
+4. **On demand only.** `<command> R<n>` opens one requirement; `<command>` and `<command> full` print the board.
 
 ## Critical code
 
-A requirement with `critical: true` has the part that cannot be wrong written in Dafny. It names the file
-(`dafny: dafny/<name>.dfy`) and says the contract in the user's language (`contract:` sentences). The form shows the
-sentences and the Dafny declarations with their `requires`/`ensures`; both are in the approval hash, so changing what
-is proved asks the user again. Order: write the contract (sentences and bodyless Dafny declarations), show the form,
-wait for the approval, then write the bodies. The step check is `dafny: dafny/<name>.dfy`; a file with `assume`,
-`{:axiom}`, `{:verify false}` or `{:extern}` fails. A critical requirement closes only with Dafny verified and the
-contract approved. After a compaction the SessionStart hook (`hook-compact`) puts the requirement in focus first.
+`critical: true` names a Dafny file (`dafny: dafny/<name>.dfy`) and the contract in the user's language
+(`contract:`). The form shows the sentences and the Dafny declarations; both are in the approval hash. Write the
+contract, get the approval, then the bodies. The check is `dafny: <file>`; `assume`, `{:axiom}`, `{:verify false}`
+and `{:extern}` fail. After a compaction the SessionStart hook puts the requirement in focus first.
