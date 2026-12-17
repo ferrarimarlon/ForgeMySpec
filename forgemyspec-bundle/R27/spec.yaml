@@ -147,4 +147,3 @@ model:
     qual arquivo é o quê: segue os imports de board.py; se algo que fica importa um arquivo da lista de sair, ele fica
     R25 e R26: R25 sai junto com R1..R24 (os checks que ele corrige somem); R26 fica para depois
     testes do que fica: os testes que ficam continuam passando
-focus: true
