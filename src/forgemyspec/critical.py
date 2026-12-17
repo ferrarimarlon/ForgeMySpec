@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -68,28 +69,82 @@ def trusted(text: str) -> List[str]:
     return found
 
 
-def verify(root: Path, name: str, timeout: int = 900) -> Tuple[bool, str]:
-    """Runs `dafny verify` on one file of the project. False with the reason when it does not prove everything."""
+FUNCTION = re.compile(r"^(\s*)((?:ghost\s+)?)function\b", re.M)
+
+
+def case_exprs(r: Dict[str, Any]) -> List[Tuple[int, str]]:
+    """The approved cases of a critical requirement that carry their Dafny expression: (case number, expression)."""
+    out = []
+    for n, e in enumerate([e for e in r.get("examples") or [] if isinstance(e, dict) and e.get("given")], 1):
+        if str(e.get("dafny") or "").strip():
+            out.append((n, " ".join(str(e["dafny"]).split())))
+    return out
+
+
+def cases_without_proof(r: Dict[str, Any]) -> List[int]:
+    """Case numbers of a critical requirement that have no Dafny expression: they cannot be proved."""
+    if not is_critical(r):
+        return []
+    have = {n for n, _ in case_exprs(r)}
+    every = [e for e in r.get("examples") or [] if isinstance(e, dict) and e.get("given")]
+    return [n for n in range(1, len(every) + 1) if n not in have]
+
+
+def with_cases(text: str, cases: List[Tuple[int, str]]) -> Tuple[str, Dict[int, int]]:
+    """A copy of the file where every function is opaque (its body hidden from callers) and each case is a lemma
+    proved from the contracts alone. Returns the text and the line of each case's lemma."""
+    hidden = FUNCTION.sub(lambda m: m.group(1) + ("" if "opaque" in m.group(0) else "opaque ") + m.group(2)
+                          + "function", text)
+    lines, at = hidden.rstrip("\n").split("\n"), {}
+    lines.append("")
+    for n, expr in cases:
+        lines.append(f"lemma Caso{n}() ensures {expr} {{}}")
+        at[len(lines)] = n
+    return "\n".join(lines) + "\n", at
+
+
+def _run(binary: str, path: Path, root: Path, timeout: int) -> Tuple[int, str]:
+    done = subprocess.run([binary, "verify", str(path)], cwd=str(root), capture_output=True, text=True,
+                          timeout=timeout)
+    return done.returncode, done.stdout + "\n" + done.stderr
+
+
+def verify(root: Path, name: str, timeout: int = 900, cases: List[Tuple[int, str]] = ()) -> Tuple[bool, str]:
+    """Runs `dafny verify` on one file of the project, then proves each approved case from the contracts alone, on
+    a temporary copy where the bodies are hidden. False with the reason when anything is not proved."""
     path = root / name
     if not path.is_file():
         return False, f"{name} não existe"
-    holes = trusted(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    holes = trusted(text)
     if holes:
         return False, "pede para confiar em vez de provar · " + holes[0]
     binary = shutil.which("dafny")
     if not binary:
         return False, "dafny não está instalado"
     try:
-        done = subprocess.run([binary, "verify", str(path)], cwd=str(root), capture_output=True, text=True,
-                              timeout=timeout)
+        code, output = _run(binary, path, root, timeout)
+        if code != 0:
+            lines = [line.strip() for line in output.splitlines() if re.search(r"Error|Warning", line)]
+            return False, lines[0] if lines else "não verificou"
+        if not re.search(r"\b[1-9]\d* verified, 0 errors", output):
+            return False, "nada foi provado"
+        if not cases:
+            return True, ""
+        copy, at = with_cases(text, list(cases))
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / Path(name).name
+            target.write_text(copy, encoding="utf-8")
+            code, output = _run(binary, target, root, timeout)
     except subprocess.TimeoutExpired:
         return False, f"passou de {timeout}s"
-    output = done.stdout + "\n" + done.stderr
-    if done.returncode != 0:
-        lines = [line.strip() for line in output.splitlines() if re.search(r"Error|Warning", line)]
-        return False, lines[0] if lines else "não verificou"
-    if not re.search(r"\b[1-9]\d* verified, 0 errors", output):
-        return False, "nada foi provado"
+    failed = sorted({at[int(m.group(1))] for m in re.finditer(r"\((\d+),\d+\): Error", output)
+                     if int(m.group(1)) in at})
+    if failed:
+        return False, "o contrato não obriga " + ", ".join(f"o caso {n}" for n in failed)
+    if code != 0:
+        lines = [line.strip() for line in output.splitlines() if re.search(r"Error", line)]
+        return False, "casos: " + (lines[0] if lines else "não verificou")
     return True, ""
 
 
@@ -123,6 +178,9 @@ def reasons(r: Dict[str, Any], results: Dict[str, Dict[str, Any]], approved: boo
         out.append("crítico sem Dafny")
     elif now == "unverified":
         out.append("Dafny não verificado")
+    missing = cases_without_proof(r)
+    if missing:
+        out.append("caso sem prova Dafny: " + ", ".join(str(n) for n in missing))
     if not approved:
         out.append("contrato não conferido por você")
     return out

@@ -19,7 +19,7 @@ class default__:
             return State_Waiting()
         elif True:
             d_0_last_ = (said)[(len(said)) - (1)]
-            if ((d_0_last_).hash_) != (current):
+            if ((d_0_last_).hash) != (current):
                 return State_Stale()
             elif (d_0_last_).wrong:
                 return State_Rejected()
@@ -92,11 +92,11 @@ class Message:
     def is_Message(self) -> bool:
         return isinstance(self, Message_Message)
 
-class Message_Message(Message, NamedTuple('Message', [('hash_', Any), ('wrong', Any)])):
+class Message_Message(Message, NamedTuple('Message', [('hash', Any), ('wrong', Any)])):
     def __dafnystr__(self) -> str:
-        return f'Message.Message({self.hash_.VerbatimString(True)}, {_dafny.string_of(self.wrong)})'
+        return f'Message.Message({self.hash.VerbatimString(True)}, {_dafny.string_of(self.wrong)})'
     def __eq__(self, __o: object) -> bool:
-        return isinstance(__o, Message_Message) and self.hash_ == __o.hash_ and self.wrong == __o.wrong
+        return isinstance(__o, Message_Message) and self.hash == __o.hash and self.wrong == __o.wrong
     def __hash__(self) -> int:
         return super().__hash__()
 

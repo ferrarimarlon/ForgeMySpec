@@ -1,41 +1,123 @@
-name: "Contrato provado pelos casos"
-status: open
+name: Contrato provado pelos casos
+status: done
 risk: crítico
-title: "Os casos aprovados viram provas Dafny sobre o contrato, com o código escondido"
-request: "se a gente achar um jeito de aprovar o contrato, o Daphne volta a ter valor | pode fazer"
-files: ["src/forgemyspec/critical.py"]
+title: Os casos aprovados viram provas Dafny sobre o contrato, com o código escondido
+request: se a gente achar um jeito de aprovar o contrato, o Daphne volta a ter valor | pode fazer
+files:
+- src/forgemyspec/critical.py
 flow:
-- {in: ["dafny/approval.dfy (contrato + código)", "caso aprovado: \"Decide(\\\"abc\\\", []) == Waiting\""]}
+- in:
+  - dafny/approval.dfy (contrato + código)
+  - 'caso aprovado: "Decide(\"abc\", []) == Waiting"'
 - step: ESCONDER O CÓDIGO
-  shows: ["o harness copia o arquivo e marca a função como opaque", "o seu arquivo não muda"]
+  shows:
+  - o harness copia o arquivo e marca a função como opaque
+  - o seu arquivo não muda
 - step: UM CASO, UMA PROVA
-  shows: ["lemma Caso1() ensures Decide(\"abc\", []) == Waiting {}", "gerado pelo harness, não pelo Claude"]
+  shows:
+  - lemma Caso1() ensures Decide("abc", []) == Waiting {}
+  - gerado pelo harness, não pelo Claude
 - step: DAFNY
-  shows: ["prova o código contra o contrato", "e cada caso só a partir do contrato", "caso que não sai do contrato → falha, com o número do caso"]
+  shows:
+  - prova o código contra o contrato
+  - e cada caso só a partir do contrato
+  - caso que não sai do contrato → falha, com o número do caso
 examples:
-- {given: "requisito crítico com contrato certo e os casos aprovados", then: "o Dafny prova cada caso só pelo contrato e o requisito pode fechar"}
-- {given: "o contrato com uma cláusula enfraquecida (ex.: a regra do hash trocado apagada)", then: "o caso que dependia dela falha e o board diz qual caso"}
-- {given: "um caso de requisito crítico sem a expressão Dafny ao lado", then: "o requisito não fecha: caso sem prova"}
-- {given: "o formulário de um requisito crítico", then: "cada caso aparece com a sua expressão Dafny embaixo, para você conferir os valores"}
-- {given: "o arquivo .dfy do requisito depois da prova", then: "igual ao que era: a cópia com os casos é temporária"}
-- {given: "R12 (a regra de aprovação) com os 4 casos", then: "Dafny ✔ e deixa de pedir que você confira o contrato à mão"}
+- given: requisito crítico com contrato certo e os casos aprovados
+  then: o Dafny prova cada caso só pelo contrato e o requisito pode fechar
+- given: 'o contrato com uma cláusula enfraquecida (ex.: a regra do hash trocado apagada)'
+  then: o caso que dependia dela falha e o board diz qual caso
+- given: um caso de requisito crítico sem a expressão Dafny ao lado
+  then: 'o requisito não fecha: caso sem prova'
+- given: o formulário de um requisito crítico
+  then: cada caso aparece com a sua expressão Dafny embaixo, para você conferir os valores
+- given: o arquivo .dfy do requisito depois da prova
+  then: 'igual ao que era: a cópia com os casos é temporária'
+- given: R12 (a regra de aprovação) com os 4 casos
+  then: Dafny ✔ e deixa de pedir que você confira o contrato à mão
 model:
-  inputs: [arquivo dafny, casos aprovados]
+  inputs:
+  - arquivo dafny
+  - casos aprovados
   steps:
-  - {step: ESCONDER O CÓDIGO, needs: 1, takes: [arquivo dafny], gives: contrato sozinho}
-  - {step: UM CASO UMA PROVA, needs: 2, takes: [contrato sozinho, casos aprovados], gives: provas dos casos}
-  - {step: DAFNY, needs: 1, takes: [provas dos casos], gives: veredito}
+  - step: ESCONDER O CÓDIGO
+    needs: 1
+    takes:
+    - arquivo dafny
+    gives: contrato sozinho
+  - step: UM CASO UMA PROVA
+    needs: 2
+    takes:
+    - contrato sozinho
+    - casos aprovados
+    gives: provas dos casos
+  - step: DAFNY
+    needs: 1
+    takes:
+    - provas dos casos
+    gives: veredito
   terms:
-    contrato obriga o caso: [sim, não]
-    caso tem expressão dafny: [sim, não]
-    crítico pode fechar: [sim, não]
+    contrato obriga o caso:
+    - sim
+    - não
+    caso tem expressão dafny:
+    - sim
+    - não
+    crítico pode fechar:
+    - sim
+    - não
   rules:
-  - {when: {contrato obriga o caso: não}, then: {crítico pode fechar: não}, text: "caso que não sai do contrato falha", from: "caso 2"}
-  - {when: {caso tem expressão dafny: não}, then: {crítico pode fechar: não}, text: "caso sem prova não fecha", from: "caso 3"}
-  - {when: {contrato obriga o caso: sim, caso tem expressão dafny: sim}, then: {crítico pode fechar: sim}, text: "todos provados fecha", from: "caso 1"}
+  - when:
+      contrato obriga o caso: não
+    then:
+      crítico pode fechar: não
+    text: caso que não sai do contrato falha
+    from: caso 2
+  - when:
+      caso tem expressão dafny: não
+    then:
+      crítico pode fechar: não
+    text: caso sem prova não fecha
+    from: caso 3
+  - when:
+      contrato obriga o caso: sim
+      caso tem expressão dafny: sim
+    then:
+      crítico pode fechar: sim
+    text: todos provados fecha
+    from: caso 1
   assumed:
-    quem escreve a expressão Dafny do caso: "o Claude, e ela aparece no formulário ao lado do caso, dentro do hash: você confere valores concretos, não o contrato"
-    só funções: "vale para function (como Decide); method fica para depois"
-    limite: "o contrato precisa determinar o resultado nos casos; em transformação de listas isso exige um contrato forte (no teste, o de Filtra não bastou)"
-    dafny: "Dafny 4.x no PATH; neste ambiente, 4.10 baixado do GitHub"
+    quem escreve a expressão Dafny do caso: 'o Claude, e ela aparece no formulário ao lado do caso, dentro do hash: você confere valores concretos, não o contrato'
+    só funções: vale para function (como Decide); method fica para depois
+    limite: o contrato precisa determinar o resultado nos casos; em transformação de listas isso exige um contrato forte (no teste, o de Filtra não bastou)
+    dafny: Dafny 4.x no PATH; neste ambiente, 4.10 baixado do GitHub
 focus: true
+success_criteria:
+- do: contrato certo prova cada caso e o arquivo não muda
+  check: 'test: test_board.DafnyCaseTests.test_a_right_contract_proves_every_approved_case_and_leaves_the_file_alone'
+  case:
+  - 1
+  - 5
+- do: contrato enfraquecido falha o caso que dependia dele
+  check: 'test: test_board.DafnyCaseTests.test_a_weakened_contract_fails_the_case_that_needed_it'
+  case: 2
+- do: caso crítico sem expressão Dafny não fecha
+  check: 'test: test_board.DafnyCaseTests.test_a_critical_case_without_a_dafny_expression_keeps_the_requirement_open'
+  case: 3
+- do: o formulário mostra a expressão de cada caso, dentro do hash
+  check: 'test: test_board.DafnyCaseTests.test_the_form_shows_each_case_with_its_dafny_expression'
+  case: 4
+- do: arquivo que pede confiança ou sem dafny falha antes dos casos
+  check: 'test: test_board.DafnyCaseTests.test_a_file_that_asks_to_be_trusted_or_no_dafny_fails_before_any_case'
+  case: 3
+- do: código que quebra o contrato falha; arquivo sem casos ainda prova
+  check: 'test: test_board.DafnyCaseTests.test_a_body_that_breaks_the_contract_fails_and_a_file_without_cases_still_proves'
+  case: 1
+- do: a cópia esconde os corpos e gera uma prova por caso
+  check: 'test: test_board.DafnyCaseTests.test_the_copy_hides_bodies_and_adds_one_lemma_per_case'
+  case: 5
+- do: 'R12: os 4 casos da regra de aprovação provados pelo contrato'
+  check: 'dafny: dafny/approval.dfy'
+  case: 6
+- do: a suíte passa
+  check: 'cmd: python3 -m pytest -q tests'

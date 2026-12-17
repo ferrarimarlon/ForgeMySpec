@@ -205,8 +205,10 @@ def run_check_with_error(root: Path, check: str, timeout: int = 900) -> Tuple[bo
         argv = [sys.executable, "-m", "unittest", body]
     elif kind == "cmd":
         argv = ["/bin/sh", "-c", body]
-    elif kind == "dafny":
-        return critical.verify(root, body, timeout)
+    elif kind == "dafny":   # the file, and the approved cases of the critical requirements that name it
+        cases = [c for r in specs.read(root) if critical.is_critical(r) and critical.dafny_file(r) == body
+                 for c in critical.case_exprs(r)]
+        return critical.verify(root, body, timeout, cases=cases)
     else:
         return False, "check desconhecido"
     try:
@@ -605,6 +607,8 @@ def detail(root: Path, rid: str) -> str:
         out += ["", f"CASOS · {APPROVAL_TEXT[approval(root, r)]}"]
     for n, e in enumerate(examples(r), 1):
         out += _wrap(e.get("given", ""), f" {n} ", "   ") + _wrap(e.get("then", ""), "   → ", "     ")
+        if critical.is_critical(r) and e.get("dafny"):
+            out += _wrap(" ".join(str(e["dafny"]).split()), "   dafny: ", "     ")
     if steps:
         out += [RULE, "✔ passou  ✗ falhou  ↻ desatualizado", "? só a palavra do modelo  · a fazer"]
     return "\n".join(out)
@@ -662,7 +666,8 @@ def flow_diagram(r: Dict[str, Any]) -> List[str]:
 
 def intake_hash(r: Dict[str, Any]) -> str:
     """Binds an approval to the exact flow and examples: any change to them gives another hash."""
-    body = [str(r.get("title", "")), [[str(e.get("given", "")), str(e.get("then", ""))] for e in examples(r)]]
+    body = [str(r.get("title", "")), [[str(e.get("given", "")), str(e.get("then", ""))]
+                                      + ([str(e["dafny"])] if e.get("dafny") else []) for e in examples(r)]]
     if flow(r):
         body.append([[str(f.get("step", "")), _flow_lines(f)] for f in flow(r)])
     if critical.form_lines(r):   # the contract of critical code: changing what is proved asks for approval again
@@ -932,6 +937,8 @@ def intake(root: Path, rid: str) -> str:
         out.append("CASOS")
     for n, e in enumerate(examples(r), 1):
         out += _wrap(e.get("given", ""), f" {n} ", "   ") + _wrap(e.get("then", ""), "   → ", "     ")
+        if critical.is_critical(r) and e.get("dafny"):
+            out += _wrap(" ".join(str(e["dafny"]).split()), "   dafny: ", "     ")
     if critical.form_lines(r):
         out += [""] + _contract(r)
     questions = [q for q in r.get("questions") or [] if isinstance(q, dict) and q.get("ask") and not q.get("answer")]

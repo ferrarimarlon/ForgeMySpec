@@ -772,7 +772,7 @@ class BoardTests(unittest.TestCase):
 DAFNY  contract: ["só fica quem é maior que dez"]
   model: {}
   examples:
-  - {given: 20, then: fica}
+  - {given: 20, then: fica, dafny: "Keep(20)"}
   steps:
   - {do: Dafny prova o contrato, check: 'dafny: dafny/keep.dfy', case: 1}
 """.replace("STATUS", status).replace("DAFNY", dafny))
@@ -1044,3 +1044,101 @@ class CeremonyTests(unittest.TestCase):
         self.assertIn("not what the harness printed",
                       board.hook_stop({"cwd": str(self.root), "last_assistant_message": retyped})["reason"])
 
+
+
+APPROVAL_DFY = (Path(__file__).resolve().parents[1] / "dafny" / "approval.dfy").read_text(encoding="utf-8")
+DECIDE_CASES = [
+    {"given": "nenhuma mensagem sua", "then": "esperando", "dafny": 'Decide("abc123", []) == Waiting'},
+    {"given": "você mandou o hash de agora", "then": "aprovado",
+     "dafny": 'Decide("abc123", [Message("abc123", false)]) == Approved'},
+    {"given": "sua última mensagem tem um hash antigo", "then": "desatualizado",
+     "dafny": 'Decide("abc123", [Message("abc123", false), Message("old999", false)]) == Stale'},
+    {"given": "hash de agora com a palavra errado", "then": "rejeitado",
+     "dafny": 'Decide("abc123", [Message("abc123", true)]) == Rejected'},
+]
+
+
+class DafnyCaseTests(unittest.TestCase):
+    """Approved cases become Dafny lemmas over the contract, with the bodies hidden (R30)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        (self.root / "dafny").mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _req(self, dfy=APPROVAL_DFY, cases=DECIDE_CASES):
+        (self.root / "dafny" / "approval.dfy").write_text(dfy, encoding="utf-8")
+        folder = self.root / "forgemyspec-bundle" / "R1"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "spec.yaml").write_text(yaml.safe_dump(
+            {"name": "Aprovação", "status": "doing", "critical": True, "dafny": "dafny/approval.dfy",
+             "examples": cases, "success_criteria": [{"do": "provado", "check": "dafny: dafny/approval.dfy"}]},
+            allow_unicode=True, sort_keys=False))
+        return next(r for r in board.load(self.root) if r["id"] == "R1")
+
+    def test_the_copy_hides_bodies_and_adds_one_lemma_per_case(self):
+        from forgemyspec import critical
+        text, at = critical.with_cases(APPROVAL_DFY, [(1, "Decide(\"a\", []) == Waiting"), (3, "true")])
+        self.assertIn("opaque function Decide(", text)
+        self.assertNotIn("opaque opaque", critical.with_cases(text, [])[0])
+        self.assertEqual(sorted(at.values()), [1, 3])
+        lines = text.splitlines()
+        self.assertEqual(lines[min(at) - 1], 'lemma Caso1() ensures Decide("a", []) == Waiting {}')
+
+    def test_a_critical_case_without_a_dafny_expression_keeps_the_requirement_open(self):
+        from forgemyspec import critical
+        r = self._req(cases=DECIDE_CASES[:1] + [{"given": "sem expressão", "then": "?"}])
+        self.assertEqual(critical.cases_without_proof(r), [2])
+        self.assertIn("caso sem prova Dafny: 2", critical.reasons(r, {}, approved=True))
+
+    def test_the_form_shows_each_case_with_its_dafny_expression(self):
+        r = self._req()
+        form = board.intake(self.root, "R1")
+        self.assertIn('   dafny: Decide("abc123", []) ==', form)
+        before = board.intake_hash(r)
+        changed = [dict(DECIDE_CASES[0], dafny='Decide("abc123", []) == Stale')] + DECIDE_CASES[1:]
+        self.assertNotEqual(board.intake_hash(self._req(cases=changed)), before)   # the expression is in the hash
+
+    @unittest.skipUnless(shutil.which("dafny"), "dafny not installed")
+    def test_a_right_contract_proves_every_approved_case_and_leaves_the_file_alone(self):
+        self._req()
+        ok, why = board.run_check_with_error(self.root, "dafny: dafny/approval.dfy")
+        self.assertTrue(ok, why)
+        self.assertEqual((self.root / "dafny" / "approval.dfy").read_text(encoding="utf-8"), APPROVAL_DFY)
+
+    @unittest.skipUnless(shutil.which("dafny"), "dafny not installed")
+    def test_a_weakened_contract_fails_the_case_that_needed_it(self):
+        weak = APPROVAL_DFY.replace(
+            "  ensures |said| > 0 && said[|said| - 1].hash != current ==> Decide(current, said) == Stale\n", "")
+        self.assertNotEqual(weak, APPROVAL_DFY)
+        self._req(dfy=weak)
+        ok, why = board.run_check_with_error(self.root, "dafny: dafny/approval.dfy")
+        self.assertFalse(ok)
+        self.assertEqual(why, "o contrato não obriga o caso 3")
+
+    def test_a_file_that_asks_to_be_trusted_or_no_dafny_fails_before_any_case(self):
+        from forgemyspec import critical
+        self._req(dfy=APPROVAL_DFY.replace("{\n  if |said|", "{\n  assume true;\n  if |said|"))
+        ok, why = critical.verify(self.root, "dafny/approval.dfy", cases=[(1, "true")])
+        self.assertFalse(ok)
+        self.assertTrue(why.startswith("pede para confiar"), why)
+        self._req()
+        with unittest.mock.patch.object(critical.shutil, "which", return_value=None):
+            self.assertEqual(critical.verify(self.root, "dafny/approval.dfy"), (False, "dafny não está instalado"))
+        self.assertEqual(critical.case_exprs({"examples": [{"given": "a", "dafny": "x"}, "solto", {"then": "b"},
+                                                           {"given": "c"}, {"given": "d", "dafny": " y  z "}]}),
+                         [(1, "x"), (3, "y z")])
+
+    @unittest.skipUnless(shutil.which("dafny"), "dafny not installed")
+    def test_a_body_that_breaks_the_contract_fails_and_a_file_without_cases_still_proves(self):
+        from forgemyspec import critical
+        self._req()
+        self.assertEqual(critical.verify(self.root, "dafny/approval.dfy"), (True, ""))
+        self._req(dfy=APPROVAL_DFY.replace("if last.wrong then Rejected", "if last.wrong then Approved"))
+        ok, why = critical.verify(self.root, "dafny/approval.dfy", cases=[(1, "true")])
+        self.assertFalse(ok)
+        self.assertIn("Error", why)
