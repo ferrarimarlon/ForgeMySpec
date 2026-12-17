@@ -1,6 +1,10 @@
 name: Instalar em outro projeto
 status: done
-files: ["plugins/forgemyspec/*", "plugins/forgemyspec/*/*", ".claude-plugin/*", "README.md"]
+files:
+- plugins/forgemyspec/*
+- plugins/forgemyspec/*/*
+- .claude-plugin/*
+- README.md
 title: ForgeMySpec enters another project as one plugin install, nothing copied by hand
 request: Como esse projeto poderia se integrar a outros projetos para ficar bem mais natural?
 success_criteria:
@@ -17,26 +21,57 @@ success_criteria:
   case: 1
 - do: manifests pass `claude plugin validate`
   check: 'cmd: claude plugin validate . && claude plugin validate plugins/forgemyspec'
-- {do: installed from the local folder into a clean project and ran there, ok: true}
-- {do: installed from GitHub into a clean project on 2026-12-04 and the board ran there, ok: true}
+- do: installed from the local folder into a clean project and ran there
+  ok: true
+- do: installed from GitHub into a clean project on 2026-12-04 and the board ran there
+  ok: true
 - do: este repositório continua igual, a suíte toda passa
-  check: 'test: tests'
+  check: 'cmd: python3 -m pytest -q tests'
   case: 4
+  note: 'reescrito por R25 (2026-12-17): `test: tests` não rodava nenhum teste'
 flow:
-- {in: ["outro projeto, sem ForgeMySpec"]}
-- {step: INSTALAR, shows: "1 comando: plugin install"}
-- {step: PLUGIN TRAZ, shows: ["skills + agente", "hook de parada + hook de prompt", "o código do board junto"]}
-- {step: PRIMEIRO PEDIDO, shows: "cria forgemyspec-bundle/R1/spec.yaml no projeto"}
-- {step: RESPOSTAS, shows: "terminam com o board do projeto"}
+- in:
+  - outro projeto, sem ForgeMySpec
+- step: INSTALAR
+  shows: '1 comando: plugin install'
+- step: PLUGIN TRAZ
+  shows:
+  - skills + agente
+  - hook de parada + hook de prompt
+  - o código do board junto
+- step: PRIMEIRO PEDIDO
+  shows: cria forgemyspec-bundle/R1/spec.yaml no projeto
+- step: RESPOSTAS
+  shows: terminam com o board do projeto
 examples:
-- {given: projeto novo com o plugin e nenhum board, then: hooks não bloqueiam nada}
-- {given: primeiro pedido que vira requisito, then: board criado na raiz do projeto}
-- {given: projeto sem pasta src do ForgeMySpec, then: board roda pelo código do plugin}
-- {given: este repositório, then: continua funcionando igual a hoje}
+- given: projeto novo com o plugin e nenhum board
+  then: hooks não bloqueiam nada
+- given: primeiro pedido que vira requisito
+  then: board criado na raiz do projeto
+- given: projeto sem pasta src do ForgeMySpec
+  then: board roda pelo código do plugin
+- given: este repositório
+  then: continua funcionando igual a hoje
 model:
-  inputs: [outro projeto]
+  inputs:
+  - outro projeto
   steps:
-  - {step: INSTALAR, needs: 1, takes: [outro projeto], gives: projeto com o plugin}
-  - {step: PLUGIN TRAZ, needs: 1, takes: [projeto com o plugin], gives: skills e hooks}
-  - {step: PRIMEIRO PEDIDO, needs: 1, takes: [skills e hooks], gives: spec do requisito}
-  - {step: RESPOSTAS, needs: 1, takes: [spec do requisito]}
+  - step: INSTALAR
+    needs: 1
+    takes:
+    - outro projeto
+    gives: projeto com o plugin
+  - step: PLUGIN TRAZ
+    needs: 1
+    takes:
+    - projeto com o plugin
+    gives: skills e hooks
+  - step: PRIMEIRO PEDIDO
+    needs: 1
+    takes:
+    - skills e hooks
+    gives: spec do requisito
+  - step: RESPOSTAS
+    needs: 1
+    takes:
+    - spec do requisito

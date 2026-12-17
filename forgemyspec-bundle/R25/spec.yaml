@@ -1,0 +1,85 @@
+name: Checks sem estado passageiro do git
+status: done
+title: Checks sem estado passageiro do git
+request: 'Corrigir ou aposentar os checks que dependem de um estado passageiro do git. | pode fazer (aposentar os do git, reescrever test: tests, Dafny fica)'
+success_criteria:
+- do: nenhum check vermelho além do Dafny, que não está instalado aqui
+  check: 'cmd: PYTHONPATH=src python3 -c "from forgemyspec import board as b; f=[x for x in b.failing(b.find_root()) if ''dafny:'' not in x]; print(chr(10).join(f)); raise SystemExit(1 if f else 0)"'
+flow:
+- in:
+  - os checks do board que estão vermelhos com a suíte passando (9 hoje)
+- step: SEPARAR
+  shows:
+  - quais dependem de um estado passageiro do git (commit, worktree, branch, faixa de commits)
+  - quais não dependem
+- step: CORRIGIR OU APOSENTAR
+  shows:
+  - 'cada check do git: corrigido ou aposentado'
+  - 'ex.: R1 main holds the f95101a version'
+  - 'ex.: R2 no extra worktree or branch'
+  - 'ex.: R9 Dafny/v0.6 line gone'
+- step: BOARD
+  shows:
+  - checks falhando só onde algo de fato quebrou
+examples:
+- given: R1 "main holds the f95101a version" vermelho com a suíte verde
+  then: o check deixa de ficar vermelho no board
+- given: R2 "no extra worktree or branch" ficou vermelho porque hoje existe outra branch
+  then: o check deixa de depender de quais branches existem agora
+- given: R10 "test suite still green" vermelho e pytest passa 98/2 skipped
+  then: o check fica verde, como a suíte
+- given: um check que não depende do git e falha de verdade
+  then: continua vermelho
+model:
+  inputs:
+  - checks vermelhos com a suíte passando
+  steps:
+  - step: SEPARAR
+    needs: 1
+    takes:
+    - checks vermelhos com a suíte passando
+    gives: checks do git
+  - step: CORRIGIR OU APOSENTAR
+    needs: 1
+    takes:
+    - checks do git
+    gives: checks estáveis
+  - step: BOARD
+    needs: 1
+    takes:
+    - checks estáveis
+  terms:
+    tipo de check:
+    - fato passado do git
+    - estado atual do repositório
+    - falha de verdade
+    destino do check:
+    - corrigido
+    - aposentado
+    - continua vermelho
+  choices:
+    check de fato passado do git:
+      values:
+      - aposentar como registro feito
+      - reescrever para checar algo estável
+      ask: 'um check que conferiu um fato do git que já passou (R1 f95101a, R9 faixa eff3c28..323bd0d): aposentar, ficando como registro de feito, ou reescrever para checar algo que continua valendo?'
+  rules:
+  - when:
+      tipo de check: estado atual do repositório
+    then:
+      destino do check: corrigido
+    text: check que lê o estado atual (suíte verde, código igual) é corrigido para dar o mesmo resultado que a suíte
+    from: caso 3
+  - when:
+      tipo de check: falha de verdade
+    then:
+      destino do check: continua vermelho
+    text: check que falha de verdade continua vermelho
+    from: caso 4
+  assumed:
+    quais checks: os 9 vermelhos do board hoje; os 3 não citados são levantados rodando verify
+    aposentar: 'o passo vira {do: ..., ok: true} com a data, como em R18, sem apagar o texto'
+    testes do projeto: a suíte pytest continua passando 98/2 skipped
+    feito quando: o board não mostra check falhando que a suíte desminta
+  fixed:
+    check de fato do git que já passou: aposentar

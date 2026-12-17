@@ -4,4 +4,6 @@ title: Push the revamp to GitHub
 request: Faz o push.
 success_criteria:
 - do: HEAD 12134c7 (was 98287c0) is on origin/main
-  check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 12134c7 origin/main'
+  retired_check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 12134c7 origin/main'
+  ok: true
+  note: 'aposentado por R25 (2026-12-17): conferia um momento do git que já passou'

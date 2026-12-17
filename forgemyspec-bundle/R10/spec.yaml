@@ -6,7 +6,8 @@ success_criteria:
 - do: no file from the old Dafny experiment tracked (examples/budget-core, forgemyspec-bundle/kernel, .forgemyspec/backups, generated/core-py)
   check: 'cmd: test -z "$(git ls-files examples/budget-core forgemyspec-bundle/kernel .forgemyspec/backups)" && ! git ls-files | grep -qi "generated/core-py"'
 - do: test suite still green
-  check: 'test: tests'
+  check: 'cmd: python3 -m pytest -q tests'
+  note: 'reescrito por R25 (2026-12-17): `test: tests` não rodava nenhum teste'
 - do: pushed to origin/main
   check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 42a294a origin/main'
 next: user says whether to push

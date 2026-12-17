@@ -4,4 +4,6 @@ title: Push the board updates
 request: faz o push.
 success_criteria:
 - do: local main has no commits missing from origin/main
-  check: 'cmd: git fetch -q origin && git merge-base --is-ancestor b766277 origin/main'
+  retired_check: 'cmd: git fetch -q origin && git merge-base --is-ancestor b766277 origin/main'
+  ok: true
+  note: 'aposentado por R25 (2026-12-17): conferia um momento do git que já passou'

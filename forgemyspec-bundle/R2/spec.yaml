@@ -6,4 +6,6 @@ success_criteria:
 - do: main's files are the revamp (board module present, Dafny kernel gone)
   check: 'cmd: test -f src/forgemyspec/board.py && test ! -e src/forgemyspec/_kernel && test -d forgemyspec-bundle'
 - do: no extra worktree or branch
-  check: 'cmd: test $(git worktree list | wc -l) -eq 1 && test "$(git branch | wc -l)" -eq 1 && git branch | grep -q "^\* main$"'
+  retired_check: 'cmd: test $(git worktree list | wc -l) -eq 1 && test "$(git branch | wc -l)" -eq 1 && git branch | grep -q "^\* main$"'
+  ok: true
+  note: 'aposentado por R25 (2026-12-17): conferia um momento do git que já passou'

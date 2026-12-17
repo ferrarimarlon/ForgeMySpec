@@ -5,7 +5,9 @@ request: a gente vai pegar esse modelo e encaixar num commit da versão antes da
   quantidade de harness e model usadas. E o modelo do anterior que já estava funcionando.
 success_criteria:
 - do: main holds the f95101a version (last commit before the Dafny restructure); the Dafny/v0.6 line was purged from history on 2026-12-02 (R9)
-  check: 'cmd: git rev-parse -q --verify f95101a >/dev/null && git merge-base --is-ancestor f95101a HEAD && git diff --quiet f95101a HEAD -- src/forgemyspec/linting.py src/forgemyspec/generator.py'
+  retired_check: 'cmd: git rev-parse -q --verify f95101a >/dev/null && git merge-base --is-ancestor f95101a HEAD && git diff --quiet f95101a HEAD -- src/forgemyspec/linting.py src/forgemyspec/generator.py'
+  ok: true
+  note: 'aposentado por R25 (2026-12-17): conferia um momento do git que já passou'
 - do: experiments kept, including the v0.6 report
   check: 'cmd: test -f experiments/v06/REPORT.md && test -f experiments/COMPARATIVE_REPORT.md'
 - do: board ported as a standalone module (requirements, verified vs claimed, harness vs model, tokens)
