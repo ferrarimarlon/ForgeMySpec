@@ -606,9 +606,10 @@ def detail(root: Path, rid: str) -> str:
     if examples(r):
         out += ["", f"CASOS · {APPROVAL_TEXT[approval(root, r)]}"]
     for n, e in enumerate(examples(r), 1):
-        out += _wrap(e.get("given", ""), f" {n} ", "   ") + _wrap(e.get("then", ""), "   → ", "     ")
-        if critical.is_critical(r) and e.get("dafny"):
-            out += _wrap(" ".join(str(e["dafny"]).split()), "   dafny: ", "     ")
+        out += _wrap(e.get("given", ""), f" {n} ", "   ")
+        if e.get("inputs"):
+            out += _wrap(critical.inputs_line(e), "   ", "     ")
+        out += _wrap(e.get("then", ""), "   → ", "     ")
     if steps:
         out += [RULE, "✔ passou  ✗ falhou  ↻ desatualizado", "? só a palavra do modelo  · a fazer"]
     return "\n".join(out)
@@ -667,7 +668,9 @@ def flow_diagram(r: Dict[str, Any]) -> List[str]:
 def intake_hash(r: Dict[str, Any]) -> str:
     """Binds an approval to the exact flow and examples: any change to them gives another hash."""
     body = [str(r.get("title", "")), [[str(e.get("given", "")), str(e.get("then", ""))]
-                                      + ([str(e["dafny"])] if e.get("dafny") else []) for e in examples(r)]]
+                                      + ([str(e["dafny"])] if e.get("dafny") else [])
+                                      + ([json.dumps(e["inputs"], ensure_ascii=False, sort_keys=True)]
+                                         if e.get("inputs") else []) for e in examples(r)]]
     if flow(r):
         body.append([[str(f.get("step", "")), _flow_lines(f)] for f in flow(r)])
     if critical.form_lines(r):   # the contract of critical code: changing what is proved asks for approval again
@@ -936,9 +939,10 @@ def intake(root: Path, rid: str) -> str:
     if examples(r):
         out.append("CASOS")
     for n, e in enumerate(examples(r), 1):
-        out += _wrap(e.get("given", ""), f" {n} ", "   ") + _wrap(e.get("then", ""), "   → ", "     ")
-        if critical.is_critical(r) and e.get("dafny"):
-            out += _wrap(" ".join(str(e["dafny"]).split()), "   dafny: ", "     ")
+        out += _wrap(e.get("given", ""), f" {n} ", "   ")
+        if e.get("inputs"):
+            out += _wrap(critical.inputs_line(e), "   ", "     ")
+        out += _wrap(e.get("then", ""), "   → ", "     ")
     if critical.form_lines(r):
         out += [""] + _contract(r)
     questions = [q for q in r.get("questions") or [] if isinstance(q, dict) and q.get("ask") and not q.get("answer")]

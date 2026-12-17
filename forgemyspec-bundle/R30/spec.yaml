@@ -105,7 +105,7 @@ success_criteria:
   check: 'test: test_board.DafnyCaseTests.test_a_critical_case_without_a_dafny_expression_keeps_the_requirement_open'
   case: 3
 - do: o formulário mostra a expressão de cada caso, dentro do hash
-  check: 'test: test_board.DafnyCaseTests.test_the_form_shows_each_case_with_its_dafny_expression'
+  check: 'test: test_board.DafnyCaseTests.test_the_form_shows_plain_values_and_the_harness_builds_the_dafny'
   case: 4
 - do: arquivo que pede confiança ou sem dafny falha antes dos casos
   check: 'test: test_board.DafnyCaseTests.test_a_file_that_asks_to_be_trusted_or_no_dafny_fails_before_any_case'

@@ -192,14 +192,35 @@ examples_before_r30:
   then: a aprovação cai e o board pede outra
 examples:
 - given: nenhuma mensagem sua sobre o requisito
+  inputs:
+    hash agora: abc123
+    mensagens: []
   then: esperando
-  dafny: Decide("abc123", []) == Waiting
 - given: sua última mensagem traz o hash de agora
+  inputs:
+    hash agora: abc123
+    mensagens:
+    - abc123
   then: aprovado
-  dafny: Decide("abc123", [Message("abc123", false)]) == Approved
 - given: você aprovou e depois mandou um hash antigo
+  inputs:
+    hash agora: abc123
+    mensagens:
+    - abc123
+    - old999
   then: desatualizado
-  dafny: Decide("abc123", [Message("abc123", false), Message("old999", false)]) == Stale
 - given: hash de agora com a palavra errado
+  inputs:
+    hash agora: abc123
+    mensagens:
+    - abc123 errado
   then: rejeitado
-  dafny: Decide("abc123", [Message("abc123", true)]) == Rejected
+dafny_case:
+  ensures: Decide({hash agora}, {mensagens}) == {resultado}
+  hash agora: '"{1}"'
+  mensagens: Message("{1}", {errado})
+  resultado:
+    esperando: Waiting
+    aprovado: Approved
+    desatualizado: Stale
+    rejeitado: Rejected

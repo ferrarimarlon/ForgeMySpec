@@ -72,13 +72,53 @@ def trusted(text: str) -> List[str]:
 FUNCTION = re.compile(r"^(\s*)((?:ghost\s+)?)function\b", re.M)
 
 
+def _value(template: Any, value: Any) -> str:
+    """One plain value of a case, as Dafny. A list is encoded item by item. With a template, `{1}`, `{2}` are the
+    item's words and `{word}` is true when the item has that word; a mapping turns words into Dafny names; without
+    one, a number stays a number and anything else becomes a Dafny string."""
+    if isinstance(value, list):
+        return "[" + ", ".join(_value(template, v) for v in value) + "]"
+    text = str(value)
+    if isinstance(template, dict):
+        return str(template.get(text, text))
+    if isinstance(template, str):
+        words = text.split()
+        filled = re.sub(r"\{(\d+)\}", lambda m: words[int(m.group(1)) - 1] if int(m.group(1)) <= len(words) else "",
+                        template)
+        return re.sub(r"\{([^{}]+)\}", lambda m: "true" if m.group(1) in words else "false", filled)
+    return text if re.fullmatch(r"-?\d+", text) else '"' + text.replace('"', '\\"') + '"'
+
+
+def build_case(r: Dict[str, Any], e: Dict[str, Any]) -> str:
+    """The Dafny expression of one case, built by the harness from the case's plain values (`inputs` and `then`)
+    and the requirement's `dafny_case` rule, written once: `ensures` with `{name}` slots, plus how each name is
+    encoded. Empty when the case or the requirement has no such rule."""
+    rule = r.get("dafny_case")
+    if not isinstance(rule, dict) or not rule.get("ensures") or not isinstance(e.get("inputs"), dict):
+        return ""
+    values = dict(e["inputs"], resultado=e.get("then", ""))
+    return re.sub(r"\{([^{}]+)\}", lambda m: _value(rule.get(m.group(1)), values.get(m.group(1), "")),
+                  str(rule["ensures"]))
+
+
 def case_exprs(r: Dict[str, Any]) -> List[Tuple[int, str]]:
-    """The approved cases of a critical requirement that carry their Dafny expression: (case number, expression)."""
+    """The approved cases of a critical requirement as Dafny expressions: (case number, expression). Built by the
+    harness from the plain values; a case may also carry a raw `dafny:` expression."""
     out = []
     for n, e in enumerate([e for e in r.get("examples") or [] if isinstance(e, dict) and e.get("given")], 1):
-        if str(e.get("dafny") or "").strip():
-            out.append((n, " ".join(str(e["dafny"]).split())))
+        expr = build_case(r, e) or str(e.get("dafny") or "").strip()
+        if expr:
+            out.append((n, " ".join(expr.split())))
     return out
+
+
+def inputs_line(e: Dict[str, Any]) -> str:
+    """The plain values of a case as the form shows them."""
+    shown = []
+    for key, value in (e.get("inputs") or {}).items():
+        shown.append(f"{key}: " + ((", ".join(str(v) for v in value) or "nenhuma") if isinstance(value, list)
+                                   else str(value)))
+    return " · ".join(shown)
 
 
 def cases_without_proof(r: Dict[str, Any]) -> List[int]:
@@ -195,4 +235,12 @@ def form_lines(r: Dict[str, Any]) -> List[Tuple[str, List[str]]]:
         out.append(("CONTRATO · o que tem que ser verdade", sentences(r)))
     if r.get("_spec"):
         out.append((f"DAFNY · {dafny_file(r)}", list(r["_spec"])))
+    rule = r.get("dafny_case")
+    if isinstance(rule, dict) and rule.get("ensures"):   # written once: how every case becomes Dafny
+        lines = [str(rule["ensures"])]
+        for key, how in rule.items():
+            if key != "ensures":
+                lines.append(f"{key}: " + (", ".join(f"{a} = {b}" for a, b in how.items()) if isinstance(how, dict)
+                                           else str(how)))
+        out.append(("COMO CADA CASO VIRA DAFNY", lines))
     return out

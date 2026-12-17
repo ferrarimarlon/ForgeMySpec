@@ -1047,15 +1047,8 @@ class CeremonyTests(unittest.TestCase):
 
 
 APPROVAL_DFY = (Path(__file__).resolve().parents[1] / "dafny" / "approval.dfy").read_text(encoding="utf-8")
-DECIDE_CASES = [
-    {"given": "nenhuma mensagem sua", "then": "esperando", "dafny": 'Decide("abc123", []) == Waiting'},
-    {"given": "você mandou o hash de agora", "then": "aprovado",
-     "dafny": 'Decide("abc123", [Message("abc123", false)]) == Approved'},
-    {"given": "sua última mensagem tem um hash antigo", "then": "desatualizado",
-     "dafny": 'Decide("abc123", [Message("abc123", false), Message("old999", false)]) == Stale'},
-    {"given": "hash de agora com a palavra errado", "then": "rejeitado",
-     "dafny": 'Decide("abc123", [Message("abc123", true)]) == Rejected'},
-]
+DECIDE_RULE = {'ensures': 'Decide({hash agora}, {mensagens}) == {resultado}', 'hash agora': '"{1}"', 'mensagens': 'Message("{1}", {errado})', 'resultado': {'esperando': 'Waiting', 'aprovado': 'Approved', 'desatualizado': 'Stale', 'rejeitado': 'Rejected'}}
+DECIDE_CASES = [{'given': 'nenhuma mensagem sua sobre o requisito', 'inputs': {'hash agora': 'abc123', 'mensagens': []}, 'then': 'esperando'}, {'given': 'sua última mensagem traz o hash de agora', 'inputs': {'hash agora': 'abc123', 'mensagens': ['abc123']}, 'then': 'aprovado'}, {'given': 'você aprovou e depois mandou um hash antigo', 'inputs': {'hash agora': 'abc123', 'mensagens': ['abc123', 'old999']}, 'then': 'desatualizado'}, {'given': 'hash de agora com a palavra errado', 'inputs': {'hash agora': 'abc123', 'mensagens': ['abc123 errado']}, 'then': 'rejeitado'}]
 
 
 class DafnyCaseTests(unittest.TestCase):
@@ -1076,7 +1069,7 @@ class DafnyCaseTests(unittest.TestCase):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "spec.yaml").write_text(yaml.safe_dump(
             {"name": "Aprovação", "status": "doing", "critical": True, "dafny": "dafny/approval.dfy",
-             "examples": cases, "success_criteria": [{"do": "provado", "check": "dafny: dafny/approval.dfy"}]},
+             "dafny_case": DECIDE_RULE, "examples": cases, "success_criteria": [{"do": "provado", "check": "dafny: dafny/approval.dfy"}]},
             allow_unicode=True, sort_keys=False))
         return next(r for r in board.load(self.root) if r["id"] == "R1")
 
@@ -1091,17 +1084,27 @@ class DafnyCaseTests(unittest.TestCase):
 
     def test_a_critical_case_without_a_dafny_expression_keeps_the_requirement_open(self):
         from forgemyspec import critical
-        r = self._req(cases=DECIDE_CASES[:1] + [{"given": "sem expressão", "then": "?"}])
+        r = self._req(cases=DECIDE_CASES[:1] + [{"given": "sem valores", "then": "?"}])
         self.assertEqual(critical.cases_without_proof(r), [2])
         self.assertIn("caso sem prova Dafny: 2", critical.reasons(r, {}, approved=True))
 
-    def test_the_form_shows_each_case_with_its_dafny_expression(self):
+    def test_the_form_shows_plain_values_and_the_harness_builds_the_dafny(self):
+        from forgemyspec import critical
         r = self._req()
         form = board.intake(self.root, "R1")
-        self.assertIn('   dafny: Decide("abc123", []) ==', form)
+        self.assertIn(" 3 você aprovou e depois mandou um hash\n   antigo\n   hash agora: abc123 · mensagens: abc123,\n     old999\n   → desatualizado", form)
+        self.assertNotIn("Message(", form.split("DAFNY ·")[0])                  # cases show values, not code
+        self.assertIn("   hash agora: abc123 · mensagens: nenhuma\n", form)
+        self.assertIn("COMO CADA CASO VIRA DAFNY", form)                          # the rule, once
+        self.assertEqual(critical.case_exprs(r)[2],
+                         (3, 'Decide("abc123", [Message("abc123", false), Message("old999", false)]) == Stale'))
+        self.assertEqual(critical.case_exprs(r)[3], (4, 'Decide("abc123", [Message("abc123", true)]) == Rejected'))
+        self.assertEqual(critical.case_exprs(r)[0], (1, 'Decide("abc123", []) == Waiting'))
         before = board.intake_hash(r)
-        changed = [dict(DECIDE_CASES[0], dafny='Decide("abc123", []) == Stale')] + DECIDE_CASES[1:]
-        self.assertNotEqual(board.intake_hash(self._req(cases=changed)), before)   # the expression is in the hash
+        changed = [dict(DECIDE_CASES[0], then="aprovado")] + DECIDE_CASES[1:]
+        self.assertNotEqual(board.intake_hash(self._req(cases=changed)), before)   # values are in the hash
+        changed = [dict(DECIDE_CASES[0], inputs={"hash agora": "abc123", "mensagens": ["x"]})] + DECIDE_CASES[1:]
+        self.assertNotEqual(board.intake_hash(self._req(cases=changed)), before)
 
     @unittest.skipUnless(shutil.which("dafny"), "dafny not installed")
     def test_a_right_contract_proves_every_approved_case_and_leaves_the_file_alone(self):
