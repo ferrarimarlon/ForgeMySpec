@@ -1,0 +1,11 @@
+name: Saída só com a spec
+status: done
+title: Stop hook sends back a reply with explanations nobody asked for
+request: Os tokens de saída tem que ser 100% focados na construção dessa spec e não com explicações fora. Na skill e na memória é fraco.
+success_criteria:
+- do: more than 2 lines of text outside code blocks goes back, unless the user asked a question
+  check: 'test: test_board.BoardTests.test_explanations_nobody_asked_for_send_the_reply_back'
+- do: a question from the user allows an explanation
+  check: 'test: test_board.BoardTests.test_a_question_from_the_user_allows_an_explanation'
+- do: flow, form and board inside code blocks never count as explanation
+  check: 'test: test_board.BoardTests.test_text_inside_code_blocks_is_spec_not_explanation'

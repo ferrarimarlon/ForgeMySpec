@@ -1,0 +1,7 @@
+name: Dafny no board (resposta)
+status: done
+title: Could Dafny strengthen the board's harness? (answer)
+request: Esse harness poderia ser melhor absorvido usando o Daphne?
+success_criteria:
+- do: answer grounded in the v0.6 report (Dafny never chosen, 5x cost, only pure logic)
+  check: 'cmd: grep -q "54 of 54 with-arm builds were spec-only" experiments/v06/REPORT.md'

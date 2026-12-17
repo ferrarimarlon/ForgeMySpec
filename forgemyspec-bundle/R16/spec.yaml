@@ -1,0 +1,39 @@
+name: Sets para txt
+status: done
+model:
+  inputs: [A, B, C, caminho]
+  steps:
+  - {step: UNION, needs: 2, takes: [A, B], gives: U}
+  - {step: JOIN, needs: 2, takes: [U, C], gives: T, ask: "join com quem?"}
+  - {step: SELECT, needs: 1, takes: [T], gives: Q}
+  - {step: TXT, needs: 2, takes: [Q, caminho]}
+files: ["examples/set_transform/*", "tests/test_set_transform.py"]
+title: Transformação em Python - union, join, select maior que 10, saída em txt
+request: Eu quero uma transformação em Python que faça o union de duas sets. O resultado vai para uma terceira set como join. E depois vai ter uma quarta que vai fazer um select apenas nos valores que forem maiores do que 10. E o resultado vai ser escrito no arquivo txt.
+critical: false
+success_criteria:
+- {do: "flow 1 - union", check: "test: test_set_transform.SetTransformTests.test_flow_1_union_holds_everything_from_a_and_b"}
+- {do: "flow 2 - join with the third parameter", check: "test: test_set_transform.SetTransformTests.test_flow_2_third_set_is_the_union_intersected_with_c"}
+- {do: "flow 3 - select above 10", check: "test: test_set_transform.SetTransformTests.test_flow_3_fourth_set_keeps_values_above_10"}
+- {do: "flow 4 - txt, one value per line", check: "test: test_set_transform.SetTransformTests.test_flow_4_txt_has_one_value_per_line_ascending"}
+- {do: "example 1", check: "test: test_set_transform.SetTransformTests.test_example_1_a_value_in_a_and_b_appears_once_in_the_union", case: 1}
+- {do: "example 2", check: "test: test_set_transform.SetTransformTests.test_example_2_union_values_missing_from_c_stay_out_of_the_third_set", case: 2}
+- {do: "example 3", check: "test: test_set_transform.SetTransformTests.test_example_3_a_value_only_in_c_stays_out_of_the_third_set", case: 3}
+- {do: "example 4", check: "test: test_set_transform.SetTransformTests.test_example_4_the_value_10_stays_out_of_the_fourth_set", case: 4}
+- {do: "example 5", check: "test: test_set_transform.SetTransformTests.test_example_5_nothing_above_10_gives_an_empty_file", case: 5}
+- {do: "spec.yaml matches the approved flow and lints clean", check: "cmd: PYTHONPATH=src python3 -c \"from forgemyspec.linting import lint_spec; from forgemyspec.generator import load_spec; import sys; sys.exit(lint_spec(load_spec('examples/set_transform/forgemyspec-bundle/spec.yaml')).has_errors)\" && grep -q 'union' examples/set_transform/forgemyspec-bundle/spec.yaml"}
+evidence: "examples/set_transform/transform.py; approved by the user's tap (aprovo R16 4f375a)"
+questions:
+- {ask: "Com o que o resultado do union faz a interseção?", answer: "Com um terceiro parâmetro da função, a set C"}
+flow:
+- {in: ["A = {1, 5, 12}", "B = {5, 20, 30}"]}
+- {step: "UNION (tudo de A e de B)", shows: "{1, 5, 12, 20, 30}"}
+- {step: "JOIN = interseção com o terceiro parâmetro", shows: ["C = {5, 12, 20, 99}", "fica só o que está no union e em C", "TERCEIRA SET = {5, 12, 20}"]}
+- {step: "SELECT maiores que 10", shows: "QUARTA SET = {12, 20}"}
+- {step: "grava a quarta set no TXT", shows: ["um valor por linha, em ordem crescente", "12", "20"]}
+examples:
+- {given: "Um valor está em A e em B", then: "ele aparece uma vez só no resultado do union"}
+- {given: "O 1 e o 30 estão no union mas não em C", then: "nenhum dos dois entra na terceira set"}
+- {given: "O 99 só está em C", then: "ele não entra na terceira set"}
+- {given: "O select encontra o valor 10", then: "o 10 fica de fora, só entra o que é maior que 10"}
+- {given: "Nenhum valor é maior que 10", then: "o arquivo txt é criado vazio"}

@@ -1,0 +1,66 @@
+name: "Caixa curta quando só o teste muda"
+status: done
+files: ["src/forgemyspec/recheck.py"]
+title: "Caixa curta quando só o teste muda"
+request: "Quando só o teste (check) de um requisito muda depois da aprovação, mostrar uma caixa única e curta com o que mudou em cada teste (as linhas trocadas), para todos os requisitos afetados de uma vez, com um único sim. O formulário completo fica só para quando os casos ou o fluxo mudam."
+success_criteria:
+- {do: "só o teste mudou: caixa curta no lugar do formulário", check: "test: test_recheck.RecheckTests.test_only_the_check_changed_shows_the_short_box_and_not_the_form", case: 1, ok: true}
+- {do: "todos os requisitos afetados numa caixa só", check: "test: test_recheck.RecheckTests.test_every_requirement_with_a_changed_check_is_in_the_same_box", case: 2, ok: true}
+- {do: "um sim aprova todos os da caixa", check: "test: test_recheck.RecheckTests.test_one_yes_to_the_box_approves_every_requirement_in_it", case: 3, ok: true}
+- {do: "casos mudaram: formulário completo", check: "test: test_recheck.RecheckTests.test_changed_cases_ask_for_the_whole_form", case: 4, ok: true}
+- {do: "fluxo mudou: formulário completo", check: "test: test_recheck.RecheckTests.test_a_changed_flow_asks_for_the_whole_form", case: 5, ok: true}
+- {do: "de dois testes, só o que mudou aparece", check: "test: test_recheck.RecheckTests.test_of_two_checks_only_the_one_that_changed_is_shown", case: 6, ok: true}
+- {do: "sim para outra caixa, ou com errado, não aprova", check: "test: test_recheck.RecheckTests.test_a_yes_to_another_box_or_with_errado_approves_nothing", ok: true}
+- {do: "check removido ou novo: linha só com - ou só com +", check: "test: test_recheck.RecheckTests.test_a_check_removed_or_added_is_a_line_with_minus_or_plus", ok: true}
+- {do: "só as linhas trocadas, antiga e nova", check: "test: test_recheck.RecheckTests.test_swapped_gives_only_the_lines_that_changed_old_then_new", ok: true}
+- {do: "o que não mudou fica fora", check: "test: test_recheck.RecheckTests.test_changes_leaves_out_what_is_the_same_and_says_when_the_old_text_is_unknown", ok: true}
+- {do: "o hash da caixa segue o que ela mostra", check: "test: test_recheck.RecheckTests.test_the_hash_of_the_box_follows_what_it_shows", ok: true}
+- {do: "o texto aprovado vem da trava ou do histórico", check: "test: test_recheck.RecheckTests.test_the_approved_text_comes_from_the_lock_or_from_the_history_of_the_test_file", ok: true}
+flow:
+- {in: ["requisitos já aprovados", "o que mudou em cada um depois da aprovação"]}
+- step: VER O QUE MUDOU
+  shows: ["só o teste (check) mudou, ou mudaram os casos ou o fluxo"]
+- step: CAIXA ÚNICA E CURTA
+  shows:
+  - "TESTES ALTERADOS · 2 requisitos"
+  - " R15 Blast por módulo"
+  - "   - test: test_blast.BlastTests.test_focus"
+  - "   + test: test_blast_module.BlastTests.test_focus"
+  - " R21 Rodar o teste pela caixinha"
+  - "   - test: test_board.BoardTests.test_box"
+  - "   + test: test_board.BoardTests.test_the_test_box"
+  - "um único sim aprova todos"
+- step: UM ÚNICO SIM
+  shows: ["o seu sim vale para todos os requisitos da caixa de uma vez"]
+- step: FORMULÁRIO COMPLETO
+  shows: ["só quando os casos ou o fluxo mudam"]
+examples:
+- {given: "só o check de R15 mudou depois da aprovação", then: "caixa curta com a linha antiga e a nova do teste de R15; o formulário completo não aparece"}
+- {given: "só o check mudou em R15, R20, R21 e R22", then: "uma caixa só com os quatro, cada um com as linhas trocadas dos seus testes"}
+- {given: "a caixa mostra quatro requisitos e você diz sim uma vez", then: "os quatro ficam aprovados de novo"}
+- {given: "os casos de um requisito mudaram depois da aprovação", then: "formulário completo desse requisito"}
+- {given: "o fluxo de um requisito mudou depois da aprovação", then: "formulário completo desse requisito"}
+- {given: "um requisito tem dois testes e só um mudou", then: "a caixa mostra só as linhas do teste que mudou"}
+model:
+  inputs: [requisitos já aprovados, o que mudou depois da aprovação]
+  steps:
+  - {step: VER O QUE MUDOU, needs: 2, takes: [requisitos já aprovados, o que mudou depois da aprovação], gives: requisitos afetados}
+  - {step: CAIXA ÚNICA E CURTA, needs: 1, takes: [requisitos afetados], gives: caixa curta}
+  - {step: UM ÚNICO SIM, needs: 1, takes: [caixa curta], gives: aprovação de todos}
+  - {step: FORMULÁRIO COMPLETO, needs: 1, takes: [requisitos afetados]}
+  terms:
+    mudança depois da aprovação: [só o check, os casos, o fluxo]
+    pedido de nova aprovação: [caixa curta, formulário completo]
+  rules:
+  - {when: {mudança depois da aprovação: só o check}, then: {pedido de nova aprovação: caixa curta}, text: "só o teste mudou: caixa única e curta com as linhas trocadas", from: "caso 1"}
+  - {when: {mudança depois da aprovação: [os casos, o fluxo]}, then: {pedido de nova aprovação: formulário completo}, text: "casos ou fluxo mudaram: formulário completo", from: "casos 4 e 5"}
+  assumed:
+    check e casos mudam juntos: "formulário completo (os casos mudaram)"
+    o que conta como teste: "o campo check de cada passo do requisito"
+    linhas trocadas: "a linha antiga com - e a nova com +, por teste"
+    check novo ou removido: "aparece como linha só com + ou só com -"
+    o sim: "a sua própria mensagem, uma vez, para a caixa inteira"
+    sem o sim: "os requisitos continuam pedindo nova aprovação"
+    requisito na caixa e no formulário: "quem mudou casos ou fluxo fica fora da caixa curta"
+    caixa por resposta: "continua uma só: a caixa curta ocupa o lugar do formulário"
+focus: true

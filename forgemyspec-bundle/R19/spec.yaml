@@ -1,0 +1,23 @@
+name: Colado inteiro, sem edição
+status: done
+title: Stop hook sends back a reply whose board or form is not the harness output, whole
+request: Se era para você estar usando a skill enquanto faz a skill, falhou.
+success_criteria:
+- do: board, form or test box that is not the harness output whole sends the reply back
+  check: 'test: test_board.BoardTests.test_a_board_or_form_retyped_by_hand_sends_the_reply_back'
+  case: [1, 2, 3]
+- do: a dialog opened over a form sends the reply back
+  check: 'test: test_board.BoardTests.test_a_dialog_opened_over_a_form_sends_the_reply_back'
+  case: 4
+- do: a plain "aprovado" approves the form last shown, bound to its content
+  check: 'test: test_board.BoardTests.test_a_plain_aprovado_approves_the_form_last_shown_and_nothing_else'
+flow:
+- {in: ["resposta do Claude", "última saída do board", "última saída do formulário"]}
+- {step: COMPARAR, shows: "o que está na resposta é igual, linha por linha, ao que o harness imprimiu?"}
+- {step: IGUAL, shows: "resposta passa"}
+- {step: DIFERENTE, shows: "resposta volta para colar a saída inteira"}
+examples:
+- {given: board redigitado ou resumido à mão, then: resposta volta}
+- {given: formulário com exemplos encurtados à mão, then: resposta volta}
+- {given: board e formulário colados inteiros, then: resposta passa}
+- {given: formulário mostrado junto com caixa de pergunta por cima, then: resposta volta - a aprovação é digitada}

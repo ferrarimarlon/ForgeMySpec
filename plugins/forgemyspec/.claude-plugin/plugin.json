@@ -1,7 +1,7 @@
 {
   "name": "forgemyspec",
   "version": "0.1.0",
-  "description": "Checks Claude's work: requirements approved by hash, checks run by the harness, strength tests",
+  "description": "Spec-first development with a requirements board at the end of every reply",
   "repository": "https://github.com/ferrarimarlon/ForgeMySpec",
   "author": {
     "name": "Marlon Ferrari"

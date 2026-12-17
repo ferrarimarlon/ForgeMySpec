@@ -1,24 +1,46 @@
-name: "Reverter, sem a CLI"
-status: open
-title: "Reverter o expurgo do R27 e tirar só a CLI"
-request: "Então reverte e deixa sem o Cli"
+name: Reverter, sem a CLI
+status: done
+title: Reverter o expurgo do R27 e tirar só a CLI
+request: Então reverte e deixa sem o Cli
 questions:
-- ask: "O que é \"o CLI\" que sai?"
+- ask: O que é "o CLI" que sai?
   options:
-  - "Só o comando de terminal `forgemyspec` que chama LLM externo: cli.py, llm.py, branding.py, config.py, .env.example e a parte de generator.py que chama o LLM. As skills de compilar/emendar (Claude escreve a spec, lint + pacote) continuam."
-  - "Todo o pipeline antigo de compilar: além do de cima, generator, linting, models, templates, claude_skill, nlp_policy, scope_eval, as skills forgemyspec/implement/amend e o workflow de lint."
+  - 'Só o comando de terminal `forgemyspec` que chama LLM externo: cli.py, llm.py, branding.py, config.py, .env.example e a parte de generator.py que chama o LLM. As skills de compilar/emendar (Claude escreve
+    a spec, lint + pacote) continuam.'
+  - 'Todo o pipeline antigo de compilar: além do de cima, generator, linting, models, templates, claude_skill, nlp_policy, scope_eval, as skills forgemyspec/implement/amend e o workflow de lint.'
+  answer: '1 (leitura literal: só o comando de terminal e o LLM externo); não crítico'
 flow:
-- {in: ["o repositório hoje (depois do R27)", "o commit 04f5a18, antes do expurgo"]}
+- in:
+  - o repositório hoje (depois do R27)
+  - o commit 04f5a18, antes do expurgo
 - step: REVERTER
   shows:
-  - "volta tudo como estava em 04f5a18: simulador, blast, agente e skill forgemyspec-spec, examples/, experiments/, docs/, R1..R24, o board no fim de cada resposta, README e CLAUDE.md antigos"
-  - "R25 e R26 ficam como estão; R27 sai do board (o git guarda)"
+  - 'volta tudo como estava em 04f5a18: simulador, blast, agente e skill forgemyspec-spec, examples/, experiments/, docs/, R1..R24, o board no fim de cada resposta, README e CLAUDE.md antigos'
+  - R25 e R26 ficam como estão; R27 sai do board (o git guarda)
 - step: TIRAR A CLI
   shows:
-  - "sai o que a pergunta acima decidir, com os testes que só testam isso"
-  - "o comando `forgemyspec` sai do pyproject.toml"
+  - sai o que a pergunta acima decidir, com os testes que só testam isso
+  - o comando `forgemyspec` sai do pyproject.toml
 examples:
-- {given: "src/forgemyspec/simulator.py, blast.py, examples/ e o requisito R7", then: "voltam ao repositório"}
-- {given: "src/forgemyspec/cli.py e o comando `forgemyspec`", then: "não existem"}
-- {given: "uma resposta sem o board", then: "o hook manda de volta, como antes do R27"}
-- {given: "a suíte de testes depois da mudança", then: "passa"}
+- given: src/forgemyspec/simulator.py, blast.py, examples/ e o requisito R7
+  then: voltam ao repositório
+- given: src/forgemyspec/cli.py e o comando `forgemyspec`
+  then: não existem
+- given: uma resposta sem o board
+  then: o hook manda de volta, como antes do R27
+- given: a suíte de testes depois da mudança
+  then: passa
+critical: false
+success_criteria:
+- do: 'o expurgo do R27 voltou: simulador, blast, exemplos e R7'
+  check: 'cmd: test -e src/forgemyspec/simulator.py && test -e src/forgemyspec/blast.py && test -d examples && test -e forgemyspec-bundle/R7/spec.yaml'
+  case: 1
+- do: 'a CLI saiu: cli.py, llm.py, branding.py, config.py, templates.py e o comando forgemyspec'
+  check: 'cmd: test ! -e src/forgemyspec/cli.py && test ! -e src/forgemyspec/llm.py && ! grep -q ''project.scripts'' pyproject.toml'
+  case: 2
+- do: a suíte passa
+  check: 'cmd: python3 -m pytest -q tests'
+  case: 4
+- do: hooks desligados neste repositório, a pedido do usuário (o caso 3 vale só no plugin)
+  check: 'cmd: ! grep -q hooks .claude/settings.json && grep -q hook-stop plugins/forgemyspec/hooks/hooks.json'
+  case: 3
