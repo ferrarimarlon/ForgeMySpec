@@ -1,9 +1,31 @@
 name: Só o fundamental, comparado ao Update Plan
-status: open
+status: doing
 title: Só o fundamental, comparado ao Update Plan
 request: foca no que importa, mantenha o motor mais importante, para o diferencial, e eu quero um espelho via Task Create, o modo plano, para a gente comparar, e todo o resto você expurga. | Update Plan,
   e o simulador sai | A ideia não é integrar não, tá? A ideia é só mostrar aonde o seu é limitado e aonde o meu contribui. E aí manter no meu apenas o fundamental.
-success_criteria: []
+success_criteria:
+- do: 'README.md é a comparação: onde o Update Plan é limitado e onde o ForgeMySpec contribui'
+  check: 'test: test_board.BoardTests.test_readme_compares_the_update_plan_line_by_line'
+  case: 1
+- do: 'nenhuma integração: nada do ForgeMySpec chama, espelha ou intercepta o Update Plan'
+  check: 'cmd: ! grep -rniE ''update.?plan|TaskCreate|TaskUpdate'' src plugins/forgemyspec/hooks plugins/forgemyspec/bin .claude/settings.json'
+  case: 2
+- do: 'aprovação presa por hash continua: exemplos alterados derrubam a aprovação'
+  check: 'test: test_board.BoardTests.test_approval_comes_only_from_the_users_message_and_goes_stale_when_examples_change'
+  case: 3
+- do: 'resposta sem caixa do board, tudo verde e nada para aprovar: o hook fica calado'
+  check: 'test: test_board.BoardTests.test_stop_hook_is_quiet_when_checks_pass_and_nothing_waits'
+  case: 4
+- do: 'check vermelho: o hook bloqueia e mostra só esse check'
+  check: 'test: test_board.BoardTests.test_stop_hook_shows_only_the_failing_check'
+  case: 5
+- do: o resto saiu do repositório (simulador, blast, CLI antiga, exemplos, experimentos, skills, R1..R25)
+  check: 'cmd: test ! -e src/forgemyspec/simulator.py && test ! -e src/forgemyspec/blast.py && test ! -e src/forgemyspec/llm.py && test ! -e src/forgemyspec/cli.py && test ! -e src/forgemyspec/models.py
+    && test ! -e examples && test ! -e experiments && test ! -e docs && test ! -e forgemyspec-bundle/R7 && test ! -e plugins/forgemyspec/skills/forgemyspec-spec && test ! -e plugins/forgemyspec/lib/forgemyspec/simulator.py'
+  case: 6
+- do: o que ficou continua e a suíte passa
+  check: 'cmd: test -e src/forgemyspec/proof.py && test -e src/forgemyspec/critical.py && python3 -m pytest -q tests'
+  case: 7
 flow:
 - in:
   - o repositório ForgeMySpec hoje

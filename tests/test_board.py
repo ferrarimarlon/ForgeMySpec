@@ -108,7 +108,6 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(compact.splitlines()[-1], "feitos 1 de 2 · 1 checks falhando")
         self.assertLess(len(compact), len(full) / 2)
         self.assertLessEqual(max(len(line) for line in compact.splitlines()), board.NARROW)
-        self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": "```\n" + compact + "\n```"}), {})
 
     def test_compact_board_repeats_the_focus_requirement_with_the_users_words(self):
         board.start(self.root, "R1")
@@ -215,12 +214,38 @@ class BoardTests(unittest.TestCase):
         board.hook_prompt({"cwd": str(self.root), "prompt": "Caso 2: Errado · Aprovo " + board.intake_tag(r)})
         self.assertEqual(board.approval(self.root, r), "rejected")
 
-    def test_stop_hook_sends_a_reply_without_the_board_back_once(self):
-        event = {"cwd": str(self.root), "last_assistant_message": "done, no board"}
-        self.assertEqual(board.hook_stop(event)["decision"], "block")
+    def test_stop_hook_is_quiet_when_checks_pass_and_nothing_waits(self):
+        self._board(BOARD.replace('  - {do: failing check, check: "cmd: false"}\n', ""))
+        board.verify(self.root)
+        event = {"cwd": str(self.root), "last_assistant_message": "Feito.\n" + "\n".join(f"- ponto {n}" for n in range(8))}
+        self.assertEqual(board.hook_stop(event), {})                       # no board in the reply, long text: quiet
+
+    def test_stop_hook_shows_only_the_failing_check(self):
+        board.verify(self.root)
+        event = {"cwd": str(self.root), "last_assistant_message": "Feito."}
+        reason = board.hook_stop(event)["reason"]
+        self.assertIn(" ✗ R1  cmd: false", reason)
+        self.assertNotIn("cmd: true", reason)
+        self.assertNotIn("feitos", reason)                                 # the check, not the whole board
         self.assertEqual(board.hook_stop(dict(event, stop_hook_active=True)), {})
-        with_board = dict(event, last_assistant_message="...\nfeitos 1 de 2")
-        self.assertEqual(board.hook_stop(with_board), {})
+
+    def test_stop_hook_asks_for_the_form_while_the_requirement_in_focus_waits(self):
+        self._with_examples()
+        board.start(self.root, "R3")
+        reason = board.hook_stop({"cwd": str(self.root), "last_assistant_message": "Feito."})["reason"]
+        self.assertIn("intake R3", reason)
+        form = board._remember(self.root, "form", board.intake(self.root, "R3"))
+        self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": "```\n" + form + "\n```"}), {})
+
+    def test_readme_compares_the_update_plan_line_by_line(self):
+        readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Update Plan", readme)
+        rows = [line for line in readme.splitlines() if line.startswith("|") and "---" not in line]
+        cells = [[c.strip() for c in row.strip("|").split("|")] for row in rows[1:]]
+        self.assertGreaterEqual(len(cells), 6)
+        for row in cells:                       # each line: the topic, what the Update Plan does, what ForgeMySpec adds
+            self.assertEqual(len(row), 3, row)
+            self.assertTrue(all(row), row)
 
     def test_a_conversation_gets_no_new_requirement_and_no_form_is_asked_for(self):
         before = [r["id"] for r in board.load(self.root)]
@@ -236,11 +261,6 @@ class BoardTests(unittest.TestCase):
         transcript = self.root / "t.jsonl"
         transcript.write_text(json.dumps({"type": "user", "message": {"content": said}}) + "\n")
         return {"cwd": str(self.root), "transcript_path": str(transcript), "last_assistant_message": reply}
-
-    def test_explanations_nobody_asked_for_send_the_reply_back(self):
-        long = "\n".join(f"- point {n}" for n in range(6)) + "\n" + self.BOARD_LINE
-        self.assertEqual(board.hook_stop(self._event("faz o union", long))["decision"], "block")
-        self.assertEqual(board.hook_stop(self._event("faz o union", "Feito.\n" + self.BOARD_LINE)), {})
 
     def test_a_question_from_the_user_allows_an_explanation(self):
         long = "\n".join(f"- point {n}" for n in range(6)) + "\n" + self.BOARD_LINE
@@ -278,9 +298,9 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(json.loads(run("hook-stop", input=json.dumps({"cwd": str(self.root)})).stdout), {})
         self.assertEqual(run("add", "Login", "faz login").returncode, 0)
         self.assertIn("feitos 0 de 1", run().stdout)
-        blocked = json.loads(run("hook-stop", input=json.dumps(
+        quiet = json.loads(run("hook-stop", input=json.dumps(
             {"cwd": str(self.root), "last_assistant_message": "done"})).stdout)
-        self.assertIn(str(launcher), blocked["reason"])
+        self.assertEqual(quiet, {})                                        # no failing check, nothing to approve
 
     def test_the_plugin_manifest_carries_both_hooks(self):
         plugin = Path(__file__).resolve().parents[1] / "plugins/forgemyspec"
@@ -305,7 +325,6 @@ class BoardTests(unittest.TestCase):
         self.assertRegex(lines[-1], r"^feitos 1 de 2")
         self.assertEqual([m.split("  ")[-1] for m in moving.getvalue().splitlines()], ["1 de 2", "2 de 2"])
         self.assertLessEqual(max(len(line) for line in lines), board.NARROW)
-        self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": "```\n" + box + "\n```"}), {})
 
     def test_the_test_box_says_passed_or_no_test(self):
         self._board(BOARD.replace('"cmd: false"', '"cmd: true "'))
@@ -334,7 +353,8 @@ class BoardTests(unittest.TestCase):
     def _reply(self, *boxes):
         return {"cwd": str(self.root), "last_assistant_message": "\n".join("```\n%s\n```" % b for b in boxes)}
 
-    def test_a_board_or_form_retyped_by_hand_sends_the_reply_back(self):
+    @unittest.mock.patch.object(board, "failing", return_value=[])
+    def test_a_board_or_form_retyped_by_hand_sends_the_reply_back(self, _):
         self._with_examples()
         real = board._remember(self.root, "board", board.render(self.root))
         form = board._remember(self.root, "form", board.intake(self.root, "R3"))
@@ -376,85 +396,6 @@ class BoardTests(unittest.TestCase):
         git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
         subprocess.run(git + ["add", "-A"], cwd=self.root, check=True)
         subprocess.run(git + ["commit", "-qm", "base"], cwd=self.root, check=True)
-
-    def test_blast_shows_modules_files_share_changed_and_who_signs_each(self):
-        self._committed("""
-- id: R3
-  status: open
-  name: Coupon
-  files: ["lib/a.py"]
-  examples:
-  - {given: cart, then: closes}
-- id: R4
-  status: open
-  name: Pending
-  files: ["new/*"]
-  examples:
-  - {given: x, then: y}
-""")
-        self.assertEqual(board.blast(self.root), "")
-        self.assertEqual(board.blast_if_new(self.root), "")
-        r3 = next(r for r in board.load(self.root) if r["id"] == "R3")
-        board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R3 " + board.intake_hash(r3)})
-        board.start(self.root, "R3")
-        (self.root / "lib" / "a.py").write_text("1\n2\n3\nX\n")       # 1 added + 1 deleted of 5
-        (self.root / "code.py").write_text("x = 2\n")                    # no requirement covers it
-        (self.root / "new").mkdir()
-        (self.root / "new" / "c.py").write_text("1\n2\n")                # untracked, requirement not approved
-        text = board.blast(self.root)
-        lines = text.splitlines()
-        self.assertEqual(lines[0], "BLAST · 3 arquivos · 3 módulos")
-        self.assertRegex(text, r"lib +25%\n  a\.py +40%  ✔ Coupon \(R3\)")
-        self.assertRegex(text, r"  code\.py +100%  ✗ sem spec")
-        self.assertRegex(text, r"  c\.py +100%  ~ Pending \(R4\)")
-        self.assertEqual(lines[-2:], ["firmado 33% · não aprovado 33%", "sem spec 33%"])
-        self.assertLessEqual(max(len(line) for line in lines), board.NARROW)
-        self.assertEqual(board.blast_if_new(self.root), text)
-        self.assertEqual(board.blast_if_new(self.root), "")
-
-    def test_blast_counts_from_the_start_of_the_requirement_and_the_one_in_focus_signs_first(self):
-        self._committed("""
-- id: R3
-  status: open
-  name: Um nome de requisito bem comprido para caber na linha
-  files: ["lib/*", "deep/*"]
-  examples:
-  - {given: cart, then: closes}
-- id: R4
-  status: open
-  name: Other
-  files: ["lib/a.py"]
-  examples:
-  - {given: x, then: y}
-""")
-        board.start(self.root, "R3")
-        (self.root / "lib" / "a.py").write_text("1\n2\n3\nX\n")
-        deep = self.root / "deep" / ("m" * 60)
-        deep.mkdir(parents=True)
-        (deep / "c.py").write_text("1\n")
-        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
-        subprocess.run(git + ["add", "-A"], cwd=self.root, check=True)
-        subprocess.run(git + ["commit", "-qm", "work"], cwd=self.root, check=True)
-        lines = board.blast(self.root).splitlines()                     # committed after the start: still counted
-        self.assertEqual(lines[0], "BLAST · 2 arquivos · 2 módulos")
-        self.assertEqual(lines[1], "…" + "m" * 38 + " 100%")            # a long module keeps its end, in 44 columns
-        self.assertEqual(lines[2], "  c.py          100%  ~ Um nome de req… (R3)")
-        self.assertEqual(lines[4], "  a.py           40%  ~ Um nome de req… (R3)")  # R3 is in focus: before R4
-        self.assertEqual(max(len(line) for line in lines), board.NARROW)
-        board.start(self.root, "R4")
-        (self.root / "lib" / "a.py").write_text("1\n2\n3\nY\n")
-        self.assertIn("  a.py           40%  ~ Other (R4)", board.blast(self.root))
-
-    def test_blast_leaves_the_board_file_out_and_shows_whole_a_module_that_just_fits(self):
-        self._committed("")
-        with open(self.root / "forgemyspec-bundle" / "R1" / "spec.yaml", "a") as handle:
-            handle.write("# note\n")
-        self.assertEqual(board.blast(self.root), "")                    # the board is not code being changed
-        fits = self.root / ("k" * 39)
-        fits.mkdir()
-        (fits / "c.py").write_text("1\n")
-        lines = board.blast(self.root).splitlines()
-        self.assertEqual(lines[:2], ["BLAST · 1 arquivo · 1 módulo", "k" * 39 + " 100%"])
 
     def _spec(self, rid, text):
         folder = self.root / "forgemyspec-bundle" / rid
@@ -569,98 +510,6 @@ class BoardTests(unittest.TestCase):
 """ + body + more)
         return next(r for r in board.load(self.root) if r["id"] == "R5")
 
-    def test_simulator_opens_the_hole_of_a_step_that_lacks_an_input(self):
-        r = self._model("""    inputs: [A, B]
-    steps:
-    - {step: UNION, needs: 2, takes: [A, B], gives: U}
-    - {step: JOIN, needs: 2, takes: [U], gives: T, ask: "join com quem?"}
-    - {step: SELECT, needs: 1, takes: [T], gives: Q}
-""")
-        sim = board.simulation(self.root, r)
-        self.assertEqual(sim["verdict"], "travado")
-        self.assertIn(" ① UNION   precisa 2 · tem 2  ✔", sim["lines"])
-        self.assertIn(" ② JOIN    precisa 2 · tem 1  ✗", sim["lines"])
-        self.assertIn("    falta: join com quem?", sim["lines"])
-        self.assertEqual(sim["lines"][-1], "TRAVADO · falta 1 entrada")
-        self.assertEqual(board.approval(self.root, r), "sim")
-        form = board.intake(self.root, "R5")
-        self.assertNotIn("CERTO?", form)
-        self.assertIn("FALTA RESOLVER", form)
-        board.hook_prompt({"cwd": str(self.root), "prompt": "aprovo R5 " + board.intake_hash(r)})
-        self.assertEqual(board.approval(self.root, r), "sim")
-
-    def test_simulator_shows_two_business_rules_that_collide_in_one_case(self):
-        r = self._model("""    terms: {cliente: [comum, vip], valor: [até 500, acima de 500]}
-    rules:
-    - {when: {cliente: vip}, then: {aprovacao: na hora}, text: cliente VIP é aprovado na hora, from: caso 1}
-""", """
-- id: R6
-  status: open
-  name: Alçada
-  model:
-    terms: {aprovacao: [na hora, gerente]}
-    rules:
-    - {when: {valor: acima de 500}, then: {aprovacao: gerente}, text: acima de R$ 500 o gerente aprova, from: caso 2}
-""")
-        sim = board.simulation(self.root, r)
-        self.assertEqual(sim["verdict"], "conflito")
-        text = "\n".join(sim["lines"])
-        self.assertIn("CONFLITO · cliente vip, valor acima de 500", text)
-        self.assertIn(" R5 cliente VIP é aprovado na hora", text)
-        self.assertIn(" na hora ou gerente?", text)
-        self.assertIn("limitantes: R5 caso 1 · R6 caso 2", text)
-        self.assertEqual(board.approval(self.root, r), "sim")
-        self.assertLessEqual(max(len(line) for line in sim["lines"]), board.NARROW)
-
-    def test_simulator_stops_on_a_word_nobody_defined_and_passes_once_defined(self):
-        body = """    uses: {cliente antigo: "quanto tempo? quantas compras?"}
-"""
-        sim = board.simulation(self.root, self._model(body))
-        self.assertEqual(sim["verdict"], "travado")
-        self.assertIn("cliente antigo não está definido", "\n".join(sim["lines"]))
-        defined = self._model(body + "    defs: {cliente antigo: comprou há mais de 1 ano}\n")
-        self.assertEqual(board.simulation(self.root, defined)["verdict"], "fechou")
-
-    def test_simulator_counts_what_is_still_open_and_asks_what_decides_most(self):
-        body = """    choices:
-      ordenada: {values: [sim, não], ask: "a saída é ordenada?"}
-      separador: [linha, vírgula, espaço]
-    rules:
-    - {when: {ordenada: não}, then: {separador: linha}}
-"""
-        sim = board.simulation(self.root, self._model(body))
-        self.assertEqual(sim["verdict"], "aberto")
-        self.assertIn("ABERTO · 4 saídas possíveis", sim["lines"])
-        self.assertIn(" separador?  (4 → 2)", sim["lines"])  # splits 2/1/1, ordenada only 3/1
-        self.assertEqual(board.approval(self.root, self._model(body)), "waiting")
-        closed = board.simulation(self.root, self._model(body + "    fixed: {ordenada: não}\n"))
-        self.assertEqual(closed["verdict"], "fechou")
-        self.assertIn(" separador: linha", closed["lines"])
-        told = board.simulation(self.root, self._model(body + "    assumed: {arquivo que já existe: sobrescreve}\n"))
-        self.assertEqual(told["lines"][-2:], ["ASSUMIDO · corrija se estiver errado", " arquivo que já existe: sobrescreve"])
-
-    def test_simulator_solves_rules_without_any_number_and_shows_the_cases(self):
-        sim = board.simulation(self.root, self._model("""    terms: {papel: [admin, leitor], status: [rascunho, publicado], pode editar: [sim, não]}
-    rules:
-    - {when: {papel: leitor}, then: {pode editar: não}}
-    - {when: {papel: admin, status: rascunho}, then: {pode editar: sim}}
-"""))
-        self.assertEqual(sim["verdict"], "fechou")
-        self.assertIn(" admin, rascunho → sim", sim["lines"])
-        self.assertIn(" leitor, rascunho → não", sim["lines"])
-
-    def test_a_form_without_a_model_cannot_be_approved_by_a_plain_yes(self):
-        self._board(BOARD + """
-- id: R5
-  status: open
-  name: Sem modelo
-  examples:
-  - {given: a, then: b}
-""")
-        form = board.intake(self.root, "R5")
-        self.assertIn("FALTA O MODELO", form)
-        self.assertNotIn("CERTO?", form)
-
     def test_code_before_the_users_approval_is_blocked_by_the_hook(self):
         r = self._with_examples()
         write = lambda path: board.hook_pre({"cwd": str(self.root), "tool_name": "Write",  # noqa: E731
@@ -684,18 +533,6 @@ class BoardTests(unittest.TestCase):
         (self.root / "code.py").write_text("x = 9\n")
         (self.root / "extra.py").write_text("y = 1\n")
         self.assertEqual(board.since_mark(self.root), ["code.py", "extra.py"])
-
-    def test_the_spec_skill_and_its_agent_ship_with_the_plugin(self):
-        plugin = Path(__file__).resolve().parents[1] / "plugins/forgemyspec"
-        agent = (plugin / "agents/forgemyspec-spec.md").read_text()
-        self.assertIn("tools: Read, Edit, Bash", agent)          # no Write, no notebook, no sub-agents
-        self.assertIn("simula R<n>", agent)
-        self.assertIn("One request is one requirement", agent)
-        self.assertIn("At most one per requirement", agent)
-        skill = (plugin / "skills/forgemyspec-spec/SKILL.md").read_text()
-        for step in ("mark", "subagent_type: forgemyspec-spec", "since-mark", "intake R<n>"):
-            self.assertIn(step, skill)
-        self.assertIn("Do not use for conversation", skill)
 
     def _calc(self, test_body, steps):
         (self.root / "src").mkdir(exist_ok=True)
@@ -890,9 +727,9 @@ DAFNY  contract: ["só fica quem é maior que dez"]
         self._with_examples()
         board._remember(self.root, "board", board.render(self.root))
         form = board._remember(self.root, "form", board.intake(self.root, "R3"))
-        self.assertEqual(board.hook_stop(self._reply(form)), {})
-        self.assertIn("no requirements board", board.hook_stop(self._reply("nothing here"))["reason"])
-        self.assertIn("form", board.hook_stop(self._reply(form.replace("expired", "old")))["reason"])
+        with unittest.mock.patch.object(board, "failing", return_value=[]):
+            self.assertEqual(board.hook_stop(self._reply(form)), {})
+            self.assertIn("form", board.hook_stop(self._reply(form.replace("expired", "old")))["reason"])
 
     def test_the_strength_test_damages_only_the_requirements_own_code_one_change_at_a_time(self):
         from forgemyspec import proof
@@ -912,46 +749,3 @@ DAFNY  contract: ["só fica quem é maior que dez"]
         self.assertIsNone(proof.strength(self.root, tests_only, known, ran.append))      # test, but no code
         self.assertEqual(ran, [])
         self.assertEqual(list(proof.checks_mark(self.root, code)), ["cmd: true"])        # steps without a check are skipped
-
-    def test_simulator_edges_rules_that_agree_no_way_out_and_the_size_it_takes_on(self):
-        from forgemyspec import simulator
-        terms = "    terms: {cliente: [comum, vip], valor: [até 500, acima de 500], aprovacao: [na hora, gerente]}\n"
-        agree = self._model(terms + """    steps:
-    - {note: a line that is not a step}
-    - {step: APROVA, needs: 1, takes: [pedido], gives: resposta}
-    inputs: [pedido]
-    rules:
-    - {when: {cliente: vip}, then: {aprovacao: na hora}}
-    - {when: {valor: acima de 500}, then: {aprovacao: na hora}}
-""")
-        sim = board.simulation(self.root, agree)
-        self.assertEqual(sim["verdict"], "fechou")                       # same result in the same case: no conflict
-        self.assertIn(" ① APROVA  precisa 1 · tem 1  ✔", sim["lines"])
-        clash = board.simulation(self.root, self._model(terms + """    rules:
-    - {when: {cliente: vip}, then: {aprovacao: na hora}}
-    - {when: {valor: acima de 500}, then: {aprovacao: gerente}}
-"""))
-        self.assertEqual(clash["verdict"], "conflito")
-        self.assertIn(" R5 cliente vip → aprovacao na hora", clash["lines"])   # a rule without text says itself
-        stuck = board.simulation(self.root, self._model("""    choices: {ordenada: [sim, não]}
-    rules:
-    - {when: {ordenada: sim}, then: {ordenada: não}}
-    - {when: {ordenada: não}, then: {ordenada: sim}}
-"""))
-        self.assertEqual(stuck["verdict"], "conflito")
-        self.assertIn("CONFLITO · não existe saída", stuck["lines"])
-        lost = board.simulation(self.root, self._model("""    inputs: [A]
-    steps:
-    - {step: JOIN, needs: 2, takes: [A, C], gives: T}
-"""))
-        self.assertIn("    falta: C não vem de lugar nenhum", lost["lines"])
-        self.assertFalse(simulator._too_many([[1, 2], [1, 2, 3], []]))
-        with unittest.mock.patch.object(simulator, "WORLD_LIMIT", 6):
-            self.assertFalse(simulator._too_many([[1, 2], [1, 2, 3]]))    # exactly the limit is still solved
-            self.assertTrue(simulator._too_many([[1, 2], [1, 2, 3], [1, 2]]))
-            open_ = board.simulation(self.root, self._model("    choices: {a: [1, 2], b: [1, 2, 3]}\n"))
-            self.assertIn("ABERTO · 6 saídas possíveis", open_["lines"])
-
-
-if __name__ == "__main__":
-    unittest.main()

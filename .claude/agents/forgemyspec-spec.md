@@ -1,1 +1,0 @@
-../../plugins/forgemyspec/agents/forgemyspec-spec.md
