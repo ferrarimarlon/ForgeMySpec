@@ -63,4 +63,3 @@ model:
     sem o sim: "os requisitos continuam pedindo nova aprovação"
     requisito na caixa e no formulário: "quem mudou casos ou fluxo fica fora da caixa curta"
     caixa por resposta: "continua uma só: a caixa curta ocupa o lugar do formulário"
-focus: true
