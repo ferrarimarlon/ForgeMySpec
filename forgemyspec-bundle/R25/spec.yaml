@@ -37,4 +37,3 @@ model:
     aposentar: "o passo vira {do: ..., ok: true} com a data, como em R18, sem apagar o texto"
     testes do projeto: "a suíte pytest continua passando 98/2 skipped"
     feito quando: "o board não mostra check falhando que a suíte desminta"
-focus: true

@@ -1,41 +1,63 @@
-name: "Encolher para a verificação"
+name: "Encolher para o motor, com espelho no TaskCreate"
 status: open
-title: "Encolher para a verificação"
-request: "Encolher o repositório para o diferencial. Deixar o acompanhamento de tarefas e a tela comigo (o espelho via TaskCreate e o modo plano) e manter só a camada de verificação: aprovação presa por hash, checks rodados pelo harness, teste de força e um hook que recusa o \"completed\" quando os checks falham."
+title: "Encolher para o motor, com espelho no TaskCreate"
+request: "foca no que importa, mantenha o motor mais importante, para o diferencial, e eu quero um espelho via Task Create, o modo plano, para a gente comparar, e todo o resto você expurga."
 success_criteria: []
 flow:
-- {in: ["o repositório ForgeMySpec hoje", "a resposta de R26 (pegou erro ou não)"]}
-- step: TIRAR
-  shows: ["o acompanhamento de tarefas e a tela ficam com o Claude (espelho via TaskCreate e o modo plano)"]
-- step: MANTER
-  shows: ["aprovação presa por hash", "checks rodados pelo harness", "teste de força"]
-- step: HOOK
-  shows: ["recusa o \"completed\" quando os checks do requisito falham"]
+- {in: ["o repositório ForgeMySpec hoje"]}
+- step: MANTER O MOTOR
+  shows:
+  - "o diferencial: aprovação presa por hash, checks rodados pelo harness, teste de força, hook que recusa o \"completed\" quando os checks falham"
+  - "fica em src/forgemyspec/: __init__.py, board.py (aprovar R<n> <hash>, verify, hooks), recheck.py (checks rodados pelo harness), proof.py (verificação independente: cobertura, teste de força estragando o código, trava dos checks depois da aprovação), specs.py (board.py importa), proved/approval/ (aprovação provada)"
+  - "fica fora de src/: dafny/approval.dfy (a prova da aprovação), plugins/forgemyspec/ com hooks/, bin/forgemyspec-board, lib/, agents/forgemyspec-default.md, skills/forgemyspec-board, .claude/settings.json (hooks)"
+  - "ficam os testes: tests/support.py, tests/test_board.py, tests/test_recheck.py"
+  - "em aberto (a pergunta): simulator.py, critical.py, o agente e a skill forgemyspec-spec; board.py importa os dois módulos, então tirá-los exige editar board.py"
+- step: ESPELHO
+  shows:
+  - "cada requisito aprovado também vira tarefas no TaskCreate (um passo, uma tarefa) e um plano no modo plano"
+  - "o board e o espelho lado a lado, no mesmo pedido, para comparar"
+  - "o hook no TaskUpdate: \"completed\" recusado quando os checks do requisito ligado falham"
+- step: EXPURGAR
+  shows:
+  - "sai de src/forgemyspec/: blast.py (arquivos tocados por requisito; board.py deixa de chamá-lo), branding.py, claude_skill.py, cli.py, config.py, generator.py, linting.py, llm.py, models.py, nlp_policy.py, scope_eval.py, templates.py"
+  - "saem as pastas: examples/ (set_transform), experiments/ (mini-os, spec_versus_nonspec, v06, relatórios e gráficos), docs/ (imagens)"
+  - "saem as skills forgemyspec, forgemyspec-implement, forgemyspec-amend (de plugins/ e os links em .claude/skills/)"
+  - "saem os testes: test_claude_skill.py, test_config_and_policy.py, test_generator.py, test_linting.py, test_scope_eval.py, test_set_transform.py"
+  - "saem os requisitos antigos R1..R24 de forgemyspec-bundle/ (o git guarda o histórico); com eles, os checks de que R25 trata"
+  - "CLAUDE.md e README.md reescritos só com o que ficou"
 examples:
-- {given: "uma tarefa marcada \"completed\" com um check do requisito falhando", then: "o hook recusa e a tarefa não fica concluída"}
-- {given: "uma tarefa marcada \"completed\" com todos os checks passando", then: "o hook deixa passar"}
+- {given: "uma tarefa do espelho marcada \"completed\" com um check do requisito falhando", then: "o hook recusa e a tarefa não fica concluída"}
+- {given: "uma tarefa do espelho marcada \"completed\" com todos os checks passando", then: "o hook deixa passar"}
 - {given: "exemplos aprovados com um hash e depois alterados", then: "a aprovação deixa de valer, como hoje"}
-- {given: "R26 terminou sem nenhum erro pego", then: "o repositório não tem valor; não se encolhe, a pergunta já respondeu \"não\""}
+- {given: "um pedido novo aprovado como R28 com 3 passos", then: "aparecem 3 tarefas no TaskCreate e o plano no modo plano, ao lado do board"}
+- {given: "src/forgemyspec/llm.py, examples/ e o requisito R7", then: "somem do repositório"}
+- {given: "board.py, recheck.py, proof.py e tests/test_board.py", then: "continuam e a suíte do que ficou passa"}
 model:
-  inputs: [repositório hoje, resposta de R26]
+  inputs: [repositório hoje]
   steps:
-  - {step: TIRAR, needs: 2, takes: [repositório hoje, resposta de R26], gives: repositório sem acompanhamento}
-  - {step: MANTER, needs: 1, takes: [repositório sem acompanhamento], gives: camada de verificação}
-  - {step: HOOK, needs: 1, takes: [camada de verificação]}
+  - {step: MANTER O MOTOR, needs: 1, takes: [repositório hoje], gives: motor}
+  - {step: ESPELHO, needs: 1, takes: [motor], gives: motor com espelho}
+  - {step: EXPURGAR, needs: 1, takes: [motor com espelho], gives: repositório enxuto}
   terms:
+    peça do repositório: [motor, resto]
+    destino da peça: [fica, sai]
     checks do requisito na hora do completed: [passam, falham]
     completed: [aceito, recusado]
-    resultado de R26: [nenhum erro pego, pelo menos um erro pego]
-    encolher: [sim, não]
+  choices:
+    simulador de restrições:
+      values: [fica com o motor, sai com o resto]
+      ask: "o simulador de restrições (simulator.py, critical.py, o agente forgemyspec-spec que escreve estes formulários) fica com o motor ou sai com o resto? Sair exige editar board.py, que importa os dois. A aprovação por hash funciona sem ele; sem ele os formulários deixam de apontar buraco, conflito e palavra indefinida."
   rules:
+  - {when: {peça do repositório: motor}, then: {destino da peça: fica}, text: "mantenha o motor mais importante, para o diferencial", from: "pedido"}
+  - {when: {peça do repositório: resto}, then: {destino da peça: sai}, text: "todo o resto você expurga", from: "pedido"}
   - {when: {checks do requisito na hora do completed: falham}, then: {completed: recusado}, text: "hook recusa o completed quando os checks falham", from: "caso 1"}
   - {when: {checks do requisito na hora do completed: passam}, then: {completed: aceito}, text: "checks passando: o completed passa", from: "caso 2"}
-  - {when: {resultado de R26: nenhum erro pego}, then: {encolher: não}, text: "sem erro pego em outro projeto, a resposta é \"não\" e não há o que encolher", from: "caso 4"}
-  - {when: {resultado de R26: pelo menos um erro pego}, then: {encolher: sim}, text: "pegou erro: encolher para o diferencial", from: "recomendação"}
-  uses:
-    a tela: "sai só o board compacto do fim de cada resposta, ou também o formulário de aprovação e a caixa de teste (que hoje é por onde o hash é aprovado)?"
   assumed:
-    ordem: "depois de R25 e R26, como diz \"antes disso\""
-    o que sai: "o código e as regras do CLAUDE.md que só servem ao acompanhamento e à tela; os requisitos antigos ficam como histórico"
-    o hook: "no TaskUpdate do Claude, lendo os checks do requisito ligado à tarefa"
-    testes do que fica: "os testes da aprovação por hash, dos checks e do teste de força continuam passando"
+    o motor: "o que a recomendação chamou de diferencial: aprovação presa por hash, checks rodados pelo harness, teste de força e o hook do completed"
+    qual arquivo é o quê: "a divisão segue os imports de board.py (critical, proved, recheck, specs no topo; blast, proof, simulator sob demanda) e o que cada módulo diz de si; se algo que fica importa outro arquivo da lista de sair (ex.: models.py), ele fica"
+    o espelho: "TaskCreate com uma tarefa por passo do requisito aprovado e o plano no modo plano; o board continua, para comparar com ele"
+    comparar: "no mesmo pedido, o que o board pegou (check vermelho, hash que não bate) e o espelho não"
+    ordem: "agora, sem esperar R26; a sua última mensagem passa na frente da recomendação"
+    R25: "R25 fica no board como está; se R1..R24 saem, os checks que ele corrige saem junto"
+    testes do que fica: "os testes que ficam continuam passando"
+focus: true
