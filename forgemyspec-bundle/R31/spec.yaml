@@ -1,0 +1,13 @@
+name: "Cartão a cada turno"
+status: open
+risk: normal
+title: "UserPromptSubmit põe um cartão curto do requisito em foco antes de cada mensagem"
+request: "pode fazer o cartão no UserPromptSubmit"
+files: ["src/forgemyspec/board.py"]
+examples:
+- {given: "R7 em foco, com 2 passos sem check e 1 check vermelho", then: "o cartão traz R7, as palavras do usuário (encurtadas), o check vermelho e os 2 passos que faltam"}
+- {given: "além do R7, R8 e R9 abertos", then: "uma linha para cada um no fim do cartão, no máximo 5"}
+- {given: "qualquer cartão", then: "no máximo 8 linhas, entra no contexto do Claude e não aparece na resposta"}
+- {given: "nenhum requisito em foco e nada aberto", then: "sem cartão"}
+- {given: "projeto sem board", then: "sem cartão, como hoje"}
+focus: true
