@@ -91,7 +91,6 @@ model:
     só funções: vale para function (como Decide); method fica para depois
     limite: o contrato precisa determinar o resultado nos casos; em transformação de listas isso exige um contrato forte (no teste, o de Filtra não bastou)
     dafny: Dafny 4.x no PATH; neste ambiente, 4.10 baixado do GitHub
-focus: true
 success_criteria:
 - do: contrato certo prova cada caso e o arquivo não muda
   check: 'test: test_board.DafnyCaseTests.test_a_right_contract_proves_every_approved_case_and_leaves_the_file_alone'
