@@ -1,0 +1,23 @@
+name: "Cerimônia proporcional"
+status: done
+risk: normal
+title: "Cerimônia proporcional ao risco: leve, normal, crítico"
+request: "faz a cerimônia proporcional ao risco | pode fazer"
+files: ["src/forgemyspec/board.py"]
+examples:
+- {given: "requisito leve (reverter, apagar, docs, config)", then: "sem formulário e sem trava: uma linha e qualquer sim"}
+- {given: "requisito normal com casos", then: "o formulário mostra só o nome, os CASOS e a linha de aprovação; nada de fluxo nem ASSUMIDO"}
+- {given: "requisito normal cujo simulador acha conflito", then: "o formulário mostra também o problema que o simulador achou"}
+- {given: "requisito crítico", then: "formulário completo: fluxo, simulador, contrato Dafny, hash"}
+- {given: "resposta sem board, tudo verde, nada esperando aprovação", then: "o hook fica calado"}
+- {given: "código mudou e um check ficou desatualizado", then: "o hook roda o check antes de decidir; se falhar, mostra só esse check"}
+- {given: "resposta que cita a palavra CERTO? num texto", then: "não é tratada como formulário"}
+success_criteria:
+- {do: "leve não tem formulário nem trava", check: "test: test_board.CeremonyTests.test_a_light_requirement_has_no_form_and_no_gate", case: 1}
+- {do: "normal mostra só os casos", check: "test: test_board.CeremonyTests.test_a_normal_form_shows_only_the_cases", case: 2}
+- {do: "normal mostra o problema do simulador quando há", check: "test: test_board.CeremonyTests.test_a_normal_form_shows_the_simulator_only_when_it_finds_a_problem", case: 3}
+- {do: "crítico mostra o formulário completo", check: "test: test_board.CeremonyTests.test_a_critical_form_is_whole", case: 4}
+- {do: "hook calado com tudo verde", check: "test: test_board.CeremonyTests.test_stop_hook_is_quiet_when_all_is_green", case: 5}
+- {do: "hook roda checks desatualizados e mostra só o que falha", check: "test: test_board.CeremonyTests.test_stop_hook_reruns_stale_checks_and_shows_only_the_failing_one", case: 6}
+- {do: "palavra solta não vira formulário", check: "test: test_board.CeremonyTests.test_a_word_from_the_form_in_plain_text_is_not_a_form", case: 7}
+- {do: "a suíte passa", check: "cmd: python3 -m pytest -q tests"}

@@ -24,17 +24,17 @@ The `forgemyspec-default` agent (`plugins/forgemyspec/agents/forgemyspec-default
 
 ## Conversation Board
 
-The reply is the board. For each user request: add a requirement as `forgemyspec-bundle/R<n>/spec.yaml` (status, the user's
-words, checkable steps = its contract), run `PYTHONPATH=src python3 -m forgemyspec.board start R<n>`. When the
-request changes behaviour, first write `examples` (and `questions`, `critical`) in the requirement, paste
-`board intake R<n>` whole in a code block (text always; a drawn form is only an extra, it does not appear over
-Remote Control) and wait until the user's own message approves it (`aprovo R<n> <hash>`);
-never work on unapproved examples. Then work on it,
-run `verify` when steps have checks, and end the reply with the output of
-`PYTHONPATH=src python3 -m forgemyspec.board` (compact, 4-5 lines), whole, in a code block, plus at most one line of
-text. One box per reply: the form, or the test box (`board test R<n>`, fired by the user's tap on `Testar R<n>`), or the
-board, never two. Explain only when the user asks ("abre R<n>" → `python3 -m forgemyspec.board R<n>`; "board completo" →
-`python3 -m forgemyspec.board full`). See `/forgemyspec-board`.
+Each request that changes behaviour gets a requirement, `forgemyspec-bundle/R<n>/spec.yaml` (status, the user's words,
+checkable steps = its contract), and `PYTHONPATH=src python3 -m forgemyspec.board start R<n>`. Ceremony follows its
+`risk:`, said in one line so the user can correct it:
+
+- `leve` (revert, delete, docs, config, or no cases): no form; one line and the user's yes.
+- `normal` (default): `board intake R<n>` shows only the cases; wait for the user's `aprovo`.
+- `crítico` (`critical: true`): the whole form, Dafny contract and hash.
+
+Never work on unapproved cases. Run `verify` when steps have checks. The board stays out of the reply: the Stop hook
+reruns stale checks and speaks only when one fails or an approval is missing. Print it when the user asks ("abre R<n>" →
+`board R<n>`; "board completo" → `board full`). See `/forgemyspec-board`.
 
 A request that changes behaviour goes through `/forgemyspec-spec`: a dedicated agent writes the requirements (flow,
 cases, model for the constraint simulator) and touches nothing else; the forms are shown here. Conversation,

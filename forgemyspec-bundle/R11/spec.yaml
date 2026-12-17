@@ -8,6 +8,8 @@ success_criteria:
 - do: compact board keeps the focus requirement's title, the user's words and next step, so it stays in recent memory
   check: 'test: test_board.BoardTests.test_compact_board_repeats_the_focus_requirement_with_the_users_words'
 - do: CLAUDE.md and the board skill say compact by default
-  check: 'cmd: grep -q "compact" CLAUDE.md && grep -q "compact" plugins/forgemyspec/skills/forgemyspec-board/SKILL.md'
+  retired_check: 'cmd: grep -q "compact" CLAUDE.md && grep -q "compact" plugins/forgemyspec/skills/forgemyspec-board/SKILL.md'
+  ok: true
+  note: 'substituído por R29 (2026-12-17): o board saiu da resposta'
 - do: pushed to origin/main
   check: 'cmd: git fetch -q origin && git merge-base --is-ancestor 42a294a origin/main'

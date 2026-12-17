@@ -130,8 +130,6 @@ class RecheckTests(unittest.TestCase):
         self._approved(self.R7)
         self._reqs(("R7", "Acima de dez", ["test_above"], 20, "PESAR"))
         form = board.intake(self.root, "R7")
-        self.assertIn("COMO FUNCIONA", form)
-        self.assertIn("PESAR", form)
         self.assertIn("CERTO?   aprovo R7 ", form)
         self.assertNotIn("TESTES ALTERADOS", form)
 

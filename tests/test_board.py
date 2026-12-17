@@ -102,7 +102,9 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(act["context"], 9005)
         self.assertEqual(board.effort(act, "R1"), "T 50% W 50%")
 
-    def test_compact_board_is_short_and_keeps_the_hook_marker(self):
+    @unittest.mock.patch.object(board, "refresh", return_value=0)
+    @unittest.mock.patch.object(board, "failing", return_value=[])
+    def test_compact_board_is_short_and_keeps_the_hook_marker(self, *_):
         board.verify(self.root)
         compact, full = board.render(self.root), board.render(self.root, full=True)
         self.assertEqual(compact.splitlines()[-1], "feitos 1 de 2 · 1 checks falhando")
@@ -215,14 +217,9 @@ class BoardTests(unittest.TestCase):
         board.hook_prompt({"cwd": str(self.root), "prompt": "Caso 2: Errado · Aprovo " + board.intake_tag(r)})
         self.assertEqual(board.approval(self.root, r), "rejected")
 
-    def test_stop_hook_sends_a_reply_without_the_board_back_once(self):
-        event = {"cwd": str(self.root), "last_assistant_message": "done, no board"}
-        self.assertEqual(board.hook_stop(event)["decision"], "block")
-        self.assertEqual(board.hook_stop(dict(event, stop_hook_active=True)), {})
-        with_board = dict(event, last_assistant_message="...\nfeitos 1 de 2")
-        self.assertEqual(board.hook_stop(with_board), {})
-
-    def test_a_conversation_gets_no_new_requirement_and_no_form_is_asked_for(self):
+    @unittest.mock.patch.object(board, "refresh", return_value=0)
+    @unittest.mock.patch.object(board, "failing", return_value=[])
+    def test_a_conversation_gets_no_new_requirement_and_no_form_is_asked_for(self, *_):
         before = [r["id"] for r in board.load(self.root)]
         for said in ("como funciona o board?", "o que você acha disso?", "mostra o R1"):
             board.hook_prompt({"cwd": str(self.root), "prompt": said})
@@ -236,19 +233,6 @@ class BoardTests(unittest.TestCase):
         transcript = self.root / "t.jsonl"
         transcript.write_text(json.dumps({"type": "user", "message": {"content": said}}) + "\n")
         return {"cwd": str(self.root), "transcript_path": str(transcript), "last_assistant_message": reply}
-
-    def test_explanations_nobody_asked_for_send_the_reply_back(self):
-        long = "\n".join(f"- point {n}" for n in range(6)) + "\n" + self.BOARD_LINE
-        self.assertEqual(board.hook_stop(self._event("faz o union", long))["decision"], "block")
-        self.assertEqual(board.hook_stop(self._event("faz o union", "Feito.\n" + self.BOARD_LINE)), {})
-
-    def test_a_question_from_the_user_allows_an_explanation(self):
-        long = "\n".join(f"- point {n}" for n in range(6)) + "\n" + self.BOARD_LINE
-        self.assertEqual(board.hook_stop(self._event("por que ele sumiu?", long)), {})
-
-    def test_text_inside_code_blocks_is_spec_not_explanation(self):
-        form = "```\n" + "\n".join(f"step {n}" for n in range(30)) + "\n```\n" + self.BOARD_LINE
-        self.assertEqual(board.hook_stop(self._event("faz o union", form)), {})
 
     def test_a_project_without_a_board_is_left_alone(self):
         shutil.rmtree(self.root / "forgemyspec-bundle")
@@ -278,9 +262,9 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(json.loads(run("hook-stop", input=json.dumps({"cwd": str(self.root)})).stdout), {})
         self.assertEqual(run("add", "Login", "faz login").returncode, 0)
         self.assertIn("feitos 0 de 1", run().stdout)
-        blocked = json.loads(run("hook-stop", input=json.dumps(
+        quiet = json.loads(run("hook-stop", input=json.dumps(
             {"cwd": str(self.root), "last_assistant_message": "done"})).stdout)
-        self.assertIn(str(launcher), blocked["reason"])
+        self.assertEqual(quiet, {})                                        # nothing failing, nothing to approve
 
     def test_the_plugin_manifest_carries_both_hooks(self):
         plugin = Path(__file__).resolve().parents[1] / "plugins/forgemyspec"
@@ -292,7 +276,9 @@ class BoardTests(unittest.TestCase):
         market = json.loads((plugin.parents[1] / ".claude-plugin/marketplace.json").read_text())
         self.assertEqual(market["plugins"][0]["source"], "./plugins/forgemyspec")
 
-    def test_the_test_box_shows_the_bar_each_check_and_the_verdict_in_one_box(self):
+    @unittest.mock.patch.object(board, "refresh", return_value=0)
+    @unittest.mock.patch.object(board, "failing", return_value=[])
+    def test_the_test_box_shows_the_bar_each_check_and_the_verdict_in_one_box(self, *_):
         import io
         moving = io.StringIO()
         box = board.test_box(self.root, "R1", progress_to=moving)
@@ -334,7 +320,9 @@ class BoardTests(unittest.TestCase):
     def _reply(self, *boxes):
         return {"cwd": str(self.root), "last_assistant_message": "\n".join("```\n%s\n```" % b for b in boxes)}
 
-    def test_a_board_or_form_retyped_by_hand_sends_the_reply_back(self):
+    @unittest.mock.patch.object(board, "refresh", return_value=0)
+    @unittest.mock.patch.object(board, "failing", return_value=[])
+    def test_a_board_or_form_retyped_by_hand_sends_the_reply_back(self, *_):
         self._with_examples()
         real = board._remember(self.root, "board", board.render(self.root))
         form = board._remember(self.root, "form", board.intake(self.root, "R3"))
@@ -347,7 +335,9 @@ class BoardTests(unittest.TestCase):
         box = board._remember(self.root, "test", board.test_box(self.root, "R1"))
         self.assertEqual(board.hook_stop(self._reply(box)), {})
 
-    def test_a_dialog_opened_over_a_form_sends_the_reply_back(self):
+    @unittest.mock.patch.object(board, "refresh", return_value=0)
+    @unittest.mock.patch.object(board, "failing", return_value=[])
+    def test_a_dialog_opened_over_a_form_sends_the_reply_back(self, *_):
         transcript = self.root / "t.jsonl"
         turn = [{"type": "user", "message": {"content": "faz"}},
                 {"type": "assistant", "message": {"content": [{"type": "text", "text": "CERTO?   aprovo R3 abcdef"}]}},
@@ -657,8 +647,17 @@ class BoardTests(unittest.TestCase):
   examples:
   - {given: a, then: b}
 """)
+        self.assertIn("CERTO?   aprovo R5 ", board.intake(self.root, "R5"))   # normal: no model needed
+        self._board(BOARD + """
+- id: R5
+  status: open
+  name: Sem modelo
+  risk: crítico
+  examples:
+  - {given: a, then: b}
+""")
         form = board.intake(self.root, "R5")
-        self.assertIn("FALTA O MODELO", form)
+        self.assertIn("FALTA O MODELO", form)                               # crítico: the simulator must run
         self.assertNotIn("CERTO?", form)
 
     def test_code_before_the_users_approval_is_blocked_by_the_hook(self):
@@ -886,12 +885,14 @@ DAFNY  contract: ["só fica quem é maior que dez"]
         (self.root / "dafny" / "bad.dfy").write_text("function F(x: int): int\n  ensures F(x) > x\n{ x }\n")
         self.assertIsNone(proved.generated(self.root, "bad"))               # not proved, nothing to run
 
-    def test_a_form_alone_is_the_box_of_its_reply(self):
+    @unittest.mock.patch.object(board, "refresh", return_value=0)
+    @unittest.mock.patch.object(board, "failing", return_value=[])
+    def test_a_form_alone_is_the_box_of_its_reply(self, *_):
         self._with_examples()
         board._remember(self.root, "board", board.render(self.root))
         form = board._remember(self.root, "form", board.intake(self.root, "R3"))
         self.assertEqual(board.hook_stop(self._reply(form)), {})
-        self.assertIn("no requirements board", board.hook_stop(self._reply("nothing here"))["reason"])
+        self.assertEqual(board.hook_stop(self._reply("nothing here")), {})     # no board needed in a reply
         self.assertIn("form", board.hook_stop(self._reply(form.replace("expired", "old")))["reason"])
 
     def test_the_strength_test_damages_only_the_requirements_own_code_one_change_at_a_time(self):
@@ -955,3 +956,91 @@ DAFNY  contract: ["só fica quem é maior que dez"]
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CeremonyTests(unittest.TestCase):
+    """How much ceremony a requirement gets follows its risk: leve, normal, crítico."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        (self.root / "code.py").write_text("x = 1\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _req(self, rid, **spec):
+        folder = self.root / "forgemyspec-bundle" / rid
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "spec.yaml").write_text(yaml.safe_dump(dict({"name": "Cupom", "status": "open"}, **spec),
+                                                         allow_unicode=True, sort_keys=False))
+        return next(r for r in board.load(self.root) if r["id"] == rid)
+
+    CASES = [{"given": "carrinho de 100 com cupom de 20%", "then": "fecha em 80"}]
+    FLOW = [{"in": ["carrinho 100"]}, {"step": "DESCONTO", "shows": "80"}]
+    CLASH = {"terms": {"cupom": ["um", "dois"], "aceita": ["sim", "não"]},
+             "rules": [{"when": {"cupom": "dois"}, "then": {"aceita": "sim"}, "text": "soma"},
+                       {"when": {"cupom": "dois"}, "then": {"aceita": "não"}, "text": "recusa"}]}
+
+    def test_a_light_requirement_has_no_form_and_no_gate(self):
+        r = self._req("R1", risk="leve", examples=self.CASES)
+        board.start(self.root, "R1")
+        self.assertEqual(board.risk(r), "leve")
+        self.assertIsNone(board.approval(self.root, r))
+        self.assertIn("leve: sem formulário", board.intake(self.root, "R1"))
+        self.assertEqual(board.hook_pre({"cwd": str(self.root), "tool_input": {"file_path": str(self.root / "code.py")}}), {})
+        self.assertEqual(board.risk(self._req("R2")), "leve")                 # no cases: nothing to approve
+
+    def test_a_normal_form_shows_only_the_cases(self):
+        r = self._req("R1", examples=self.CASES, flow=self.FLOW, model={"inputs": ["carrinho"]})
+        self.assertEqual(board.risk(r), "normal")
+        form = board.intake(self.root, "R1")
+        self.assertIn("CASOS\n 1 carrinho de 100 com cupom de 20%", form)
+        self.assertNotIn("COMO FUNCIONA", form)
+        self.assertNotIn("SIMULADOR", form)
+        self.assertNotIn("ASSUMIDO", form)
+        self.assertNotIn("É crítico", form)
+        self.assertEqual(form.splitlines()[-2], "CERTO?   aprovo R1 " + board.intake_hash(r))
+        self.assertLessEqual(len(form.splitlines()), 10)
+
+    def test_a_normal_form_shows_the_simulator_only_when_it_finds_a_problem(self):
+        self._req("R1", examples=self.CASES, model=self.CLASH)
+        form = board.intake(self.root, "R1")
+        self.assertIn("CONFLITO", form)
+        self.assertIn("FALTA RESOLVER", form)
+
+    def test_a_critical_form_is_whole(self):
+        r = self._req("R1", risk="crítico", examples=self.CASES, flow=self.FLOW, model={"inputs": ["carrinho"]})
+        self.assertEqual(board.risk(r), "crítico")
+        form = board.intake(self.root, "R1")
+        self.assertIn("COMO FUNCIONA", form)
+        self.assertIn("SIMULADOR", form)
+        self.assertIn("CERTO?   aprovo R1 ", form)
+
+    def test_stop_hook_is_quiet_when_all_is_green(self):
+        self._req("R1", status="doing", success_criteria=[{"do": "passa", "check": "cmd: true"}])
+        long = "Feito.\n" + "\n".join(f"- ponto {n}" for n in range(10))
+        self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": long}), {})
+
+    def test_stop_hook_reruns_stale_checks_and_shows_only_the_failing_one(self):
+        self._req("R1", status="doing", success_criteria=[{"do": "passa", "check": "cmd: true"},
+                                                          {"do": "conteúdo", "check": "cmd: grep -q 'x = 1' code.py"}])
+        board.verify(self.root)
+        self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": "Feito."}), {})
+        (self.root / "code.py").write_text("x = 2\n")                       # the check is now stale, nobody reran it
+        reason = board.hook_stop({"cwd": str(self.root), "last_assistant_message": "Feito."})["reason"]
+        self.assertIn(" ✗ R1  cmd: grep -q 'x = 1' code.py", reason)
+        self.assertNotIn("cmd: true", reason)
+        self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": "x",
+                                          "stop_hook_active": True}), {})
+
+    def test_a_word_from_the_form_in_plain_text_is_not_a_form(self):
+        r = self._req("R1", examples=self.CASES)
+        board._remember(self.root, "form", board.intake(self.root, "R1"))
+        prose = "O formulário termina com CERTO? e você responde aprovo R1 abc123 no texto."
+        self.assertEqual(board.hook_stop({"cwd": str(self.root), "last_assistant_message": prose}), {})
+        retyped = "```\nCUPOM\nCERTO?   aprovo R1 " + board.intake_hash(r) + "\n```"
+        self.assertIn("not what the harness printed",
+                      board.hook_stop({"cwd": str(self.root), "last_assistant_message": retyped})["reason"])
+

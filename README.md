@@ -46,9 +46,10 @@ Full data: [`experiments/COMPARATIVE_REPORT.md`](experiments/COMPARATIVE_REPORT.
 
 ## The board: every request, verified or only claimed
 
-Every request becomes a requirement with its own spec, `forgemyspec-bundle/R<n>/spec.yaml`, with your own words and checkable steps. Each
-reply ends with the board, printed by the harness (`PYTHONPATH=src python3 -m forgemyspec.board`), never typed by
-the model:
+Every request that changes behaviour becomes a requirement with its own spec, `forgemyspec-bundle/R<n>/spec.yaml`, with
+your own words and checkable steps. Ceremony follows risk: `leve` (revert, docs, config) gets one line, `normal` gets a
+form with only its cases, `crítico` gets the whole form with a Dafny contract. The board is printed by the harness on
+request (`PYTHONPATH=src python3 -m forgemyspec.board`), never typed by the model:
 
 ```
 ForgeMySpec · 3 requirements
@@ -72,7 +73,7 @@ memory    context 88k tokens
 | `memory` | Size of the last context window |
 
 `board R7` opens one requirement; `board start R7` marks the one in focus, so its effort (T test runs / W model writes) and
-tokens are counted; `board verify` runs the checks. A Stop hook sends back, once, a reply without the board.
+tokens are counted; `board verify` runs the checks. The Stop hook reruns stale checks and speaks only when one fails or an approval is missing.
 
 ## How it works
 

@@ -82,10 +82,15 @@ APPROVAL_STATE = {"State_Waiting": "waiting", "State_Stale": "stale", "State_Rej
                   "State_Approved": "approved"}
 BOARD_MARK = re.compile(r"feitos \d+ de \d+|ForgeMySpec · \d+ requi\w+")  # the line the Stop hook looks for
 FORM_MARKS = ("CERTO?", "FALTA PREENCHER", "FALTA RESOLVER", "FALTA O MODELO")  # the lines that close a form
+# A form is recognised by its closing line, whole and at the start of a line, never by a word quoted in prose.
+FORM_CLOSE = re.compile(r"(?m)^(?:CERTO\?\s+aprovo\s+(?:R\d+|testes)\s+[0-9a-f]{6}|FALTA (?:PREENCHER|RESOLVER|O MODELO))\s*$")
+RISKS = ("leve", "normal", "crítico")
+STOP_SECONDS = 8   # the Stop hook has 15 s: what is left after this goes to reading the session
 RULE = "━" * NARROW
 CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
-STOP_MISSING = ("The reply has no requirements board. Run `{command}` and paste its output whole, in a code block, "
-                "at the end of the reply.")
+STOP_FAILING = "A check is failing. Fix the code (not the check) or tell the user why it fails:\n{lines}"
+STOP_WAITING = ("{rid} is in focus and {state}. Show its form (`{command} intake {rid}`) whole, in a code block, "
+                "and wait for the user's own approval.")
 
 
 def _now() -> str:
@@ -736,6 +741,16 @@ def simulation(root: Path, r: Dict[str, Any]) -> Dict[str, Any]:
     return {"verdict": result["verdict"], "lines": lines}
 
 
+def risk(r: Dict[str, Any]) -> str:
+    """leve | normal | crítico: how much ceremony the requirement gets. Critical code is always crítico; a
+    requirement with no cases has nothing to approve and is leve; otherwise what it declares, normal by default."""
+    if r.get("critical") is True or str(r.get("risk", "")).lower() in ("crítico", "critico"):
+        return "crítico"
+    if str(r.get("risk", "")).lower() == "leve" or (not examples(r) and not flow(r)):
+        return "leve"
+    return "normal"
+
+
 def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
     """approved | waiting | stale | rejected, or None when the requirement has no examples.
 
@@ -746,8 +761,8 @@ def approval(root: Path, r: Dict[str, Any]) -> Optional[str]:
 
 def _decided(root: Path, r: Dict[str, Any]) -> Tuple[Optional[str], str]:
     """What the user's answers say about the form as it is now, and when the last one came. The lock is not in it."""
-    if not examples(r) and not flow(r):
-        return None, ""
+    if risk(r) == "leve":
+        return None, ""   # nothing to approve: one line in the reply and any yes
     if holes(r):
         return "holes", ""
     if "model" in r and simulation(root, r)["verdict"] in ("travado", "conflito"):
@@ -898,16 +913,20 @@ def intake(root: Path, rid: str) -> str:
     out = _wrap(name)
     if len(out[-1]) + len(str(r["id"])) < NARROW:
         out[-1] += " " * (NARROW - len(out[-1]) - len(str(r["id"]))) + str(r["id"])
-    if not examples(r) and not flow(r):
-        return "\n".join(out + _wrap("ainda sem fluxo nem casos: escreva-os no spec.yaml dele antes de "
-                                     "mostrar o formulário"))
+    level = risk(r)
+    if level == "leve":
+        return "\n".join(out + _wrap("leve: sem formulário. Diga numa linha o que vai fazer e siga com o sim "
+                                     "do usuário."))
     state = approval(root, r)
     if state == "tampered":
         return check_box(root)   # only the check changed: the short box takes the place of the form
     out += [APPROVAL_TEXT[state], RULE]
+    whole = level == "crítico"
     if "model" in r:
-        out += simulation(root, r)["lines"] + [""]
-    if flow(r):
+        sim = simulation(root, r)
+        if whole or sim["verdict"] in ("travado", "conflito", "aberto"):   # normal: only when it found something
+            out += sim["lines"] + [""]
+    if flow(r) and (whole or holes(r)):   # normal: the flow only when it has a hole to fill
         out += ["COMO FUNCIONA"] + flow_diagram(r) + [""]
     if examples(r):
         out.append("CASOS")
@@ -922,15 +941,14 @@ def intake(root: Path, rid: str) -> str:
             out += _wrap(q["ask"], f" {letter}) ", "    ")
             for n, option in enumerate(q.get("options") or [], 1):
                 out += _wrap(option, f"    {n}. ", "       ")
-        if r.get("critical") is None:
-            out += [" É crítico (não pode errar)?", "    1. sim", "    2. não"]
+
     while out[-1] == "":
         out.pop()
     if state == "holes":
         out += [RULE, "FALTA PREENCHER", " responda o que vai em [ ??? ]"]
     elif state == "sim":
         out += [RULE, "FALTA RESOLVER", " responda o que o simulador apontou"]
-    elif state != "approved" and "model" not in r:
+    elif state != "approved" and whole and "model" not in r:
         out += [RULE, "FALTA O MODELO", " o simulador ainda não rodou neste", " requisito: escreva `model` nele"]
     elif state != "approved":
         out += [RULE, f"CERTO?   aprovo {r['id']} {intake_hash(r)}", "ERRADO?  nº do caso + como é"]
@@ -1056,44 +1074,6 @@ def _last_reply(event: Dict[str, Any]) -> str:
     return ""
 
 
-PROSE_LINES, PROSE_CHARS = 2, 300
-ASKED = re.compile(r"(?i)\?|\b(explica|explique|explicar|por que|porque|como|detalha|detalhe|resume|resumo|"
-                   r"explain|why|how|describe|summari[sz]e)\b")
-STOP_PROSE = ("The reply has {lines} lines of text outside code blocks; the limit is {limit}. Output goes to the "
-              "spec: keep the flow, the form and the board in code blocks, and one or two lines of text. Rewrite "
-              "the reply.")
-
-
-def prose(reply: str) -> List[str]:
-    """The reply's text outside fenced code blocks: what is explanation rather than spec."""
-    outside = re.sub(r"```.*?```", "", reply, flags=re.S)
-    return [line for line in outside.splitlines() if line.strip()]
-
-
-def _last_user_text(event: Dict[str, Any]) -> str:
-    """The last message the user typed in this session (tool results and hook feedback do not count)."""
-    try:
-        lines = Path(event.get("transcript_path") or "").read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return ""
-    for line in reversed(lines):
-        if '"user"' not in line:
-            continue
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if entry.get("type") != "user" or entry.get("isSidechain") or entry.get("isMeta") \
-                or entry.get("toolUseResult") is not None:
-            continue
-        content = (entry.get("message") or {}).get("content")
-        if isinstance(content, str):
-            return content
-        if isinstance(content, list) and not any(isinstance(b, dict) and b.get("type") == "tool_result"
-                                                 for b in content):
-            return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
-    return ""
-
 
 PRINTED_FILE = "printed.json"
 STOP_EDITED = ("The {what} in the reply is not what the harness printed. Run `{command}{arg}` again and paste its "
@@ -1122,8 +1102,10 @@ def edited(root: Path, reply: str) -> Optional[str]:
         return None
     reply = _same(reply)
     has = lambda kind: bool(saved.get(kind)) and _same(saved[kind]) in reply  # noqa: E731
-    if any(mark in reply for mark in FORM_MARKS):
+    if FORM_CLOSE.search(reply):
         return None if has("form") else STOP_EDITED.format(what="form", command=COMMAND, arg=" intake R<n>")
+    if not BOARD_MARK.search(reply):
+        return None   # no board in the reply: nothing to compare
     return None if has("board") or has("test") else STOP_EDITED.format(what="board", command=COMMAND, arg="")
 
 
@@ -1149,33 +1131,47 @@ def covered(event: Dict[str, Any]) -> bool:
         for block in content:
             if not isinstance(block, dict):
                 continue
-            if block.get("type") == "text" and "CERTO?" in block.get("text", ""):
+            if block.get("type") == "text" and FORM_CLOSE.search(block.get("text", "")):
                 form = True
             if block.get("type") == "tool_use" and block.get("name") == "AskUserQuestion" and form:
                 hit = True
     return hit
 
 
+def failing(root: Path) -> List[str]:
+    """The checks of the board's requirements whose last run failed, as ` ✗ R<n>  <check>` lines."""
+    results = _checks(root)
+    return [f" ✗ {r['id']}  {st['check']}" for r in load(root) for st in r.get("steps") or []
+            if isinstance(st, dict) and st.get("check") and (results.get(st["check"]) or {}).get("passed") is False]
+
+
 def hook_stop(event: Dict[str, Any]) -> Dict[str, Any]:
-    """Remembers the session transcript; a reply without the board is sent back once to paste it."""
+    """Quiet unless something needs the user. Reruns, within a few seconds, the checks that are new or ran on older
+    code; then speaks only when a check fails or the requirement in focus waits for approval. A form or board that
+    is pasted must be the harness output, whole."""
     root = find_root(event.get("cwd"))
     if not has_board(root):
         return {}  # a project without a board is left alone: nothing written, nothing blocked
     if event.get("transcript_path"):
         (state_dir(root) / "session.json").write_text(json.dumps({"transcript_path": event["transcript_path"]}))
-    if not event.get("stop_hook_active") \
-            and not BOARD_MARK.search(_last_reply(event)) \
-            and not any(mark in _last_reply(event) for mark in FORM_MARKS):   # a form is the one box of its reply
-        return {"decision": "block", "reason": STOP_MISSING.format(command=COMMAND)}
-    if not event.get("stop_hook_active"):
-        reason = STOP_COVERED if covered(event) else edited(root, _last_reply(event))
-        if reason:
-            return {"decision": "block", "reason": reason}
-    text = prose(_last_reply(event))
-    if not event.get("stop_hook_active") \
-            and (len(text) > PROSE_LINES or sum(len(line) for line in text) > PROSE_CHARS) \
-            and not ASKED.search(_last_user_text(event)):
-        return {"decision": "block", "reason": STOP_PROSE.format(lines=len(text), limit=PROSE_LINES)}
+    if event.get("stop_hook_active"):
+        return {}
+    reply = _last_reply(event)
+    reason = STOP_COVERED if covered(event) else edited(root, reply)
+    if reason:
+        return {"decision": "block", "reason": reason}
+    refresh(root, budget=STOP_SECONDS)
+    bad = failing(root)
+    if bad:
+        return {"decision": "block", "reason": STOP_FAILING.format(lines="\n".join(bad))}
+    focus = in_focus(root)
+    r = next((x for x in load(root) if focus and str(x["id"]).upper() == focus["id"].upper()), None)
+    if r is not None and r.get("status") != "done" and not FORM_CLOSE.search(reply):
+        harvest(root)
+        state = approval(root, r)
+        if state not in (None, "approved"):
+            return {"decision": "block", "reason": STOP_WAITING.format(rid=r["id"], state=APPROVAL_TEXT[state],
+                                                                       command=COMMAND)}
     return {}
 
 
