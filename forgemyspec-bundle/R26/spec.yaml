@@ -1,0 +1,37 @@
+name: "Usar em outro projeto"
+status: open
+title: "Usar em outro projeto"
+request: "Usar o ForgeMySpec num projeto que não seja ele mesmo. Se ele não pegar nenhum erro meu lá, a resposta para a sua pergunta é \"não\". Se pegar, você tem algo que as ferramentas nativas não oferecem."
+success_criteria: []
+flow:
+- {in: ["um projeto que não seja o ForgeMySpec"]}
+- step: INSTALAR
+  shows: ["o plugin do ForgeMySpec no outro projeto"]
+- step: TRABALHAR
+  shows: ["pedidos reais seus naquele projeto, passando pelo board"]
+- step: CONTAR ERROS PEGOS
+  shows: ["cada vez que o ForgeMySpec pegou um erro meu"]
+- step: RESPOSTA
+  shows: ["nenhum erro pego: o repositório não tem valor (\"não\")", "pegou: tem algo que as ferramentas nativas não oferecem"]
+examples:
+- {given: "o uso no outro projeto termina sem nenhum erro meu pego", then: "a resposta à pergunta \"ainda tem valor?\" é \"não\""}
+- {given: "um check do board ficou vermelho num passo que eu ia marcar como feito", then: "conta como erro pego; a resposta é que tem valor"}
+model:
+  inputs: []
+  steps:
+  - {step: INSTALAR, needs: 1, takes: [outro projeto], gives: projeto com o plugin, ask: "qual projeto?"}
+  - {step: TRABALHAR, needs: 1, takes: [projeto com o plugin], gives: pedidos feitos lá}
+  - {step: CONTAR ERROS PEGOS, needs: 1, takes: [pedidos feitos lá], gives: erros pegos}
+  - {step: RESPOSTA, needs: 1, takes: [erros pegos]}
+  terms:
+    erros pegos no outro projeto: [nenhum, pelo menos um]
+    o repositório tem valor: [não, sim]
+  rules:
+  - {when: {erros pegos no outro projeto: nenhum}, then: {o repositório tem valor: não}, text: "não pegou nenhum erro meu: a resposta é \"não\"", from: "caso 1"}
+  - {when: {erros pegos no outro projeto: pelo menos um}, then: {o repositório tem valor: sim}, text: "pegou: tem algo que as ferramentas nativas não oferecem", from: "caso 2"}
+  uses:
+    erro meu pego: "conta só um check que ficou vermelho onde eu ia dizer que estava feito, ou também uma pergunta do formulário que mudou o que eu ia fazer?"
+  assumed:
+    como instala: "pelo plugin, como em R18"
+    quais pedidos: "os pedidos reais que você fizer naquele projeto, sem pedidos inventados para testar"
+    registro: "cada erro pego anotado com o requisito e o check que pegou"

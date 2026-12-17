@@ -1,0 +1,41 @@
+name: "Encolher para a verificação"
+status: open
+title: "Encolher para a verificação"
+request: "Encolher o repositório para o diferencial. Deixar o acompanhamento de tarefas e a tela comigo (o espelho via TaskCreate e o modo plano) e manter só a camada de verificação: aprovação presa por hash, checks rodados pelo harness, teste de força e um hook que recusa o \"completed\" quando os checks falham."
+success_criteria: []
+flow:
+- {in: ["o repositório ForgeMySpec hoje", "a resposta de R26 (pegou erro ou não)"]}
+- step: TIRAR
+  shows: ["o acompanhamento de tarefas e a tela ficam com o Claude (espelho via TaskCreate e o modo plano)"]
+- step: MANTER
+  shows: ["aprovação presa por hash", "checks rodados pelo harness", "teste de força"]
+- step: HOOK
+  shows: ["recusa o \"completed\" quando os checks do requisito falham"]
+examples:
+- {given: "uma tarefa marcada \"completed\" com um check do requisito falhando", then: "o hook recusa e a tarefa não fica concluída"}
+- {given: "uma tarefa marcada \"completed\" com todos os checks passando", then: "o hook deixa passar"}
+- {given: "exemplos aprovados com um hash e depois alterados", then: "a aprovação deixa de valer, como hoje"}
+- {given: "R26 terminou sem nenhum erro pego", then: "o repositório não tem valor; não se encolhe, a pergunta já respondeu \"não\""}
+model:
+  inputs: [repositório hoje, resposta de R26]
+  steps:
+  - {step: TIRAR, needs: 2, takes: [repositório hoje, resposta de R26], gives: repositório sem acompanhamento}
+  - {step: MANTER, needs: 1, takes: [repositório sem acompanhamento], gives: camada de verificação}
+  - {step: HOOK, needs: 1, takes: [camada de verificação]}
+  terms:
+    checks do requisito na hora do completed: [passam, falham]
+    completed: [aceito, recusado]
+    resultado de R26: [nenhum erro pego, pelo menos um erro pego]
+    encolher: [sim, não]
+  rules:
+  - {when: {checks do requisito na hora do completed: falham}, then: {completed: recusado}, text: "hook recusa o completed quando os checks falham", from: "caso 1"}
+  - {when: {checks do requisito na hora do completed: passam}, then: {completed: aceito}, text: "checks passando: o completed passa", from: "caso 2"}
+  - {when: {resultado de R26: nenhum erro pego}, then: {encolher: não}, text: "sem erro pego em outro projeto, a resposta é \"não\" e não há o que encolher", from: "caso 4"}
+  - {when: {resultado de R26: pelo menos um erro pego}, then: {encolher: sim}, text: "pegou erro: encolher para o diferencial", from: "recomendação"}
+  uses:
+    a tela: "sai só o board compacto do fim de cada resposta, ou também o formulário de aprovação e a caixa de teste (que hoje é por onde o hash é aprovado)?"
+  assumed:
+    ordem: "depois de R25 e R26, como diz \"antes disso\""
+    o que sai: "o código e as regras do CLAUDE.md que só servem ao acompanhamento e à tela; os requisitos antigos ficam como histórico"
+    o hook: "no TaskUpdate do Claude, lendo os checks do requisito ligado à tarefa"
+    testes do que fica: "os testes da aprovação por hash, dos checks e do teste de força continuam passando"
