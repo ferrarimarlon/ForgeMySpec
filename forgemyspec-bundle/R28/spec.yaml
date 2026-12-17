@@ -22,4 +22,3 @@ examples:
 - {given: "src/forgemyspec/cli.py e o comando `forgemyspec`", then: "não existem"}
 - {given: "uma resposta sem o board", then: "o hook manda de volta, como antes do R27"}
 - {given: "a suíte de testes depois da mudança", then: "passa"}
-focus: true
